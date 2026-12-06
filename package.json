@@ -1,0 +1,13 @@
+{
+  "name": "medmate-pb-see",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MedMate - Medication Adherence Companion for Elderly Patients (PocketBase + React PWA)",
+  "scripts": {
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "./backend/pocketbase serve --dir=./backend/pb_data --hooksDir=./backend/pb_hooks --migrationsDir=./backend/pb_migrations",
+    "build": "npm --prefix frontend run build",
+    "test": "npm --prefix frontend run test",
+    "setup:pb": "bash scripts/setup-pocketbase.sh"
+  }
+}

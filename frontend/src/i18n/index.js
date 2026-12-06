@@ -1,0 +1,198 @@
+import i18n from "i18next";
+import { initReactI18next } from "react-i18next";
+
+const resources = {
+  en: {
+    translation: {
+      appName: "MedMate",
+      tagline: "Medication Adherence Companion",
+      disclaimerShort:
+        "Support tool only — not medical advice. Always verify prescriptions and consult your doctor or pharmacist.",
+      nav: {
+        home: "Home",
+        patient: "Today's Doses",
+        scan: "Scan Rx",
+        medicines: "Medicines",
+        calendar: "History",
+        interactions: "Interactions",
+        caregiver: "Caregiver",
+        reports: "Reports",
+        symptoms: "Symptoms",
+        settings: "Settings",
+        caseStudy: "Case Study",
+      },
+      actions: {
+        taken: "Taken",
+        snooze: "Snooze 10m",
+        skip: "Skip",
+        speak: "Read Aloud",
+        voiceCmd: "Voice Command",
+        sos: "Emergency Help",
+        tryDemo: "Try Live Demo (No Signup)",
+        signIn: "Sign In",
+        signOut: "Sign Out",
+      },
+      status: {
+        taken: "Taken",
+        pending: "Due Now",
+        snoozed: "Snoozed",
+        skipped: "Skipped",
+        missed: "Missed",
+      },
+      food: {
+        before_food: "Before food",
+        after_food: "After food",
+        with_food: "With food",
+        empty_stomach: "Empty stomach",
+        anytime: "Anytime",
+      },
+    },
+  },
+  hi: {
+    translation: {
+      appName: "मेडमेट",
+      tagline: "दवा पालन साथी",
+      disclaimerShort:
+        "यह केवल सहायता उपकरण है — चिकित्सीय सलाह नहीं। हमेशा अपने डॉक्टर या फार्मासिस्ट से सलाह लें।",
+      nav: {
+        home: "होम",
+        patient: "आज की दवाइयाँ",
+        scan: "पर्चा स्कैन",
+        medicines: "दवाइयाँ",
+        calendar: "इतिहास",
+        interactions: "दवा जांच",
+        caregiver: "देखभालकर्ता",
+        reports: "रिपोर्ट",
+        symptoms: "लक्षण डायरी",
+        settings: "सेटिंग्स",
+        caseStudy: "केस स्टडी",
+      },
+      actions: {
+        taken: "दवा ली",
+        snooze: "10 मिनट बाद",
+        skip: "छोड़ें",
+        speak: "बोलकर सुनें",
+        voiceCmd: "आवाज़ कमांड",
+        sos: "आपातकालीन मदद",
+        tryDemo: "लाइव डेमो देखें",
+        signIn: "लॉग इन",
+        signOut: "लॉग आउट",
+      },
+      status: {
+        taken: "ली गई",
+        pending: "बाकी है",
+        snoozed: "स्नूज़",
+        skipped: "छोड़ी गई",
+        missed: "चूक गई",
+      },
+      food: {
+        before_food: "खाने से पहले",
+        after_food: "खाने के बाद",
+        with_food: "खाने के साथ",
+        empty_stomach: "खाली पेट",
+        anytime: "किसी भी समय",
+      },
+    },
+  },
+  kn: {
+    translation: {
+      appName: "ಮೆಡ್‌ಮೇಟ್",
+      tagline: "ಔಷಧಿ ಪಾಲನೆ ಸಂಗಾತಿ",
+      disclaimerShort:
+        "ಇದು ಕೇವಲ ಸಹಾಯ ಸಾಧನ — ವೈದ್ಯಕೀಯ ಸಲಹೆಯಲ್ಲ. ಯಾವಾಗಲೂ ನಿಮ್ಮ ವೈದ್ಯರು ಅಥವಾ ಔಷಧಿಕಾರರನ್ನು ಸಂಪರ್ಕಿಸಿ.",
+      nav: {
+        home: "ಮುಖಪುಟ",
+        patient: "ಇಂದಿನ ಔಷಧಿ",
+        scan: "ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್ ಸ್ಕ್ಯಾನ್",
+        medicines: "ಔಷಧಿಗಳು",
+        calendar: "ಇತಿಹಾಸ",
+        interactions: "ಪರಸ್ಪರ ಪರಿಣಾಮ",
+        caregiver: "ಆರೈಕೆದಾರರು",
+        reports: "ವರದಿಗಳು",
+        symptoms: "ಲಕ್ಷಣಗಳು",
+        settings: "ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
+        caseStudy: "ಕೇಸ್ ಸ್ಟಡಿ",
+      },
+      actions: {
+        taken: "ತೆಗೆದುಕೊಂಡೆ",
+        snooze: "10 ನಿಮಿಷ ಮುಂದೂಡಿ",
+        skip: "ಬಿಟ್ಟುಬಿಡಿ",
+        speak: "ಗಟ್ಟಿಯಾಗಿ ಓದಿ",
+        voiceCmd: "ಧ್ವನಿ ಆದೇಶ",
+        sos: "ತುರ್ತು ಸಹಾಯ",
+        tryDemo: "ಲೈವ್ ಡೆಮೊ ನೋಡಿ",
+        signIn: "ಸೈನ್ ಇನ್",
+        signOut: "ಸೈನ್ ಔಟ್",
+      },
+      status: {
+        taken: "ತೆಗೆದುಕೊಳ್ಳಲಾಗಿದೆ",
+        pending: "ಬಾಕಿ ಇದೆ",
+        snoozed: "ಮುಂದೂಡಲಾಗಿದೆ",
+        skipped: "ಬಿಡಲಾಗಿದೆ",
+        missed: "ತಪ್ಪಿಹೋಗಿದೆ",
+      },
+      food: {
+        before_food: "ಊಟಕ್ಕೆ ಮೊದಲು",
+        after_food: "ಊಟದ ನಂತರ",
+        with_food: "ಊಟದೊಂದಿಗೆ",
+        empty_stomach: "ಖಾಲಿ ಹೊಟ್ಟೆಯಲ್ಲಿ",
+        anytime: "ಯಾವುದೇ ಸಮಯದಲ್ಲಿ",
+      },
+    },
+  },
+  ta: {
+    translation: {
+      appName: "மெட்மேட்",
+      tagline: "மருந்து நினைவூட்டல் துணைவன்",
+      disclaimerShort:
+        "இது உதவி கருவி மட்டுமே — மருத்துவ ஆலோசனை அல்ல. எப்போதும் உங்கள் மருத்துவர் அல்லது மருந்தாளரை அணுகவும்.",
+      nav: {
+        home: "முகப்பு",
+        patient: "இன்றைய மருந்துகள்",
+        scan: "சீட்டு ஸ்கேன்",
+        medicines: "மருந்துகள்",
+        calendar: "வரலாறு",
+        interactions: "மருந்து எதிர்வினை",
+        caregiver: "பராமரிப்பாளர்",
+        reports: "அறிக்கைகள்",
+        symptoms: "அறிகுறிகள்",
+        settings: "அமைப்புகள்",
+        caseStudy: "வழக்கு ஆய்வு",
+      },
+      actions: {
+        taken: "எடுத்துக்கொண்டேன்",
+        snooze: "10 நிமிடம் தள்ளிவை",
+        skip: "தவிர்",
+        speak: "வாசித்து காட்டு",
+        voiceCmd: "குரல் கட்டளை",
+        sos: "அவசர உதவி",
+        tryDemo: "டெமோ பார்க்கவும்",
+        signIn: "உள்நுழைக",
+        signOut: "வெளியேறு",
+      },
+      status: {
+        taken: "எடுக்கப்பட்டது",
+        pending: "எடுக்க வேண்டும்",
+        snoozed: "ஒத்திவைக்கப்பட்டது",
+        skipped: "தவிர்க்கப்பட்டது",
+        missed: "தவறவிடப்பட்டது",
+      },
+      food: {
+        before_food: "உணவுக்கு முன்",
+        after_food: "உணவுக்குப் பின்",
+        with_food: "உணவுடன்",
+        empty_stomach: "வெறும் வயிற்றில்",
+        anytime: "எப்போதும்",
+      },
+    },
+  },
+};
+
+i18n.use(initReactI18next).init({
+  resources,
+  lng: localStorage.getItem("medmate_lang") || "en",
+  fallbackLng: "en",
+  interpolation: { escapeValue: false },
+});
+
+export default i18n;

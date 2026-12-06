@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import {
+  INTERACTION_RULES,
+  checkAllPairwiseInteractions,
+  checkInteractionsAgainstList,
+  normalizeDrugName,
+} from "../lib/interactions";
+import { generateScheduleFromFrequency, parsePrescriptionText } from "../lib/ocr/parser";
+import { interpretVoiceCommand } from "../lib/voice";
+
+describe("OCR Prescription Parser", () => {
+  it("parses Indian prescription format with 1-0-1 and food rules", () => {
+    const raw = `Dr. Rao Clinic
+    1. Tab. Glycomet 500mg 1-0-1 after food x 30 days
+    2. Cap. Omez 20mg 1-0-0 before food x 14 days`;
+
+    const res = parsePrescriptionText(raw);
+    expect(res).toHaveLength(2);
+    expect(res[0].name).toContain("Glycomet");
+    expect(res[0].dosage).toBe("500 mg");
+    expect(res[0].frequency_label).toBe("1-0-1");
+    expect(res[0].food_rule).toBe("after_food");
+    expect(res[0].times).toHaveLength(2);
+    expect(res[0].duration_days).toBe(30);
+
+    expect(res[1].form).toBe("capsule");
+    expect(res[1].food_rule).toBe("before_food");
+    expect(res[1].duration_days).toBe(14);
+  });
+
+  it("parses US prescription format with twice daily", () => {
+    const raw = `Lisinopril 10 mg PO once daily #30
+    Ibuprofen 400 mg PO twice daily for 7 days`;
+
+    const res = parsePrescriptionText(raw);
+    expect(res).toHaveLength(2);
+    expect(res[0].frequency_label).toBe("once daily");
+    expect(res[1].frequency_label).toBe("twice daily");
+    expect(res[1].times).toHaveLength(2);
+    expect(res[1].duration_days).toBe(7);
+  });
+
+  it("skips header/non-medicine noise lines cleanly", () => {
+    const raw = `Hospital Name: City Care
+    Date: 12/06/2026
+    Doctor Signature: ____`;
+    expect(parsePrescriptionText(raw)).toHaveLength(0);
+  });
+
+  it("maps frequency labels to expected time slots", () => {
+    expect(generateScheduleFromFrequency("0-0-1").times).toHaveLength(1);
+    expect(generateScheduleFromFrequency("1-1-1").times).toHaveLength(3);
+    expect(generateScheduleFromFrequency("BD").times).toHaveLength(2);
+  });
+});
+
+describe("Drug-Drug Interaction Checker", () => {
+  it("contains at least 30 curated interaction pairs", () => {
+    expect(INTERACTION_RULES.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it("detects severe Warfarin + Aspirin interaction including Indian brand Ecosprin", () => {
+    const hits = checkInteractionsAgainstList("Warfarin 5mg", [
+      { id: "m1", name: "Ecosprin (Aspirin)" },
+    ]);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0].severity).toBe("severe");
+    expect(hits[0].advice.toLowerCase()).toContain("doctor or pharmacist");
+  });
+
+  it("normalizes brand names to generic keywords", () => {
+    expect(normalizeDrugName("Tab. Glycomet 500 mg")).toContain("metformin");
+    expect(normalizeDrugName("Brufen 400mg")).toContain("ibuprofen");
+  });
+
+  it("detects pairwise interactions across a medication list", () => {
+    const hits = checkAllPairwiseInteractions([
+      { name: "Clopilet (Clopidogrel)" },
+      { name: "Omez (Omeprazole)" },
+    ]);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].severity).toBe("moderate");
+  });
+});
+
+describe("Voice Command Interpreter", () => {
+  it("recognizes taken, snooze, skip, and SOS phrases", () => {
+    expect(interpretVoiceCommand("I took my tablet").action).toBe("taken");
+    expect(interpretVoiceCommand("Please snooze 10 minutes").action).toBe("snooze");
+    expect(interpretVoiceCommand("Skip this dose").action).toBe("skip");
+    expect(interpretVoiceCommand("Emergency help I feel dizzy").action).toBe("sos");
+  });
+});

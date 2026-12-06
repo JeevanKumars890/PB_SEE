@@ -1,0 +1,13 @@
+services:
+  medmate:
+    build: .
+    ports:
+      - "8090:8090"
+    env_file:
+      - .env.example
+    volumes:
+      - pb_data:/pb/pb_data
+    restart: unless-stopped
+
+volumes:
+  pb_data:

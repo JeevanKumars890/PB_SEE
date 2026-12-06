@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+
+node_modules/
+frontend/dist/
+
+backend/pb_data/
+backend/pocketbase
+
+*.log
+.DS_Store

@@ -1,0 +1,282 @@
+[
+  {
+    "drug_a": "warfarin",
+    "drug_b": "aspirin",
+    "severity": "severe",
+    "summary": "Taking warfarin with aspirin significantly increases the risk of serious internal or stomach bleeding.",
+    "advice": "Do not combine unless specifically instructed by your cardiologist or physician. Watch for bruising, dark stools, or nosebleeds. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "warfarin",
+    "drug_b": "ibuprofen",
+    "severity": "severe",
+    "summary": "NSAIDs like ibuprofen irritate the stomach lining and amplify warfarin's blood-thinning effect, causing high bleeding risk.",
+    "advice": "Avoid over-the-counter ibuprofen while on warfarin. Ask your doctor or pharmacist about safer pain relief options."
+  },
+  {
+    "drug_a": "warfarin",
+    "drug_b": "clopidogrel",
+    "severity": "severe",
+    "summary": "Dual blood-thinning effect markedly raises bleeding risk.",
+    "advice": "Only take together under strict specialist supervision. Report unusual bruising immediately and consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "clopidogrel",
+    "drug_b": "omeprazole",
+    "severity": "moderate",
+    "summary": "Omeprazole can reduce the effectiveness of clopidogrel by blocking its activation in the liver.",
+    "advice": "Many doctors prefer pantoprazole instead of omeprazole with clopidogrel. Consult your doctor or pharmacist before changing either medicine."
+  },
+  {
+    "drug_a": "aspirin",
+    "drug_b": "ibuprofen",
+    "severity": "moderate",
+    "summary": "Ibuprofen may block low-dose aspirin's heart-protective effect and increase stomach irritation.",
+    "advice": "Take ibuprofen at a separate time if approved, or ask your doctor or pharmacist for an alternative pain reliever."
+  },
+  {
+    "drug_a": "metformin",
+    "drug_b": "glimepiride",
+    "severity": "moderate",
+    "summary": "Combining metformin and glimepiride can occasionally lower blood sugar too much (hypoglycemia), especially if meals are skipped.",
+    "advice": "Take consistently with meals and monitor for shakiness, sweating, or dizziness. Consult your doctor or pharmacist for target blood sugar ranges."
+  },
+  {
+    "drug_a": "metformin",
+    "drug_b": "insulin",
+    "severity": "moderate",
+    "summary": "Combined glucose-lowering therapy can cause low blood sugar if meals are delayed.",
+    "advice": "Never skip meals after dosing and keep fast-acting glucose nearby. Consult your doctor or pharmacist for dose adjustments."
+  },
+  {
+    "drug_a": "metformin",
+    "drug_b": "furosemide",
+    "severity": "mild",
+    "summary": "Furosemide can slightly alter blood metformin levels and kidney fluid balance.",
+    "advice": "Stay adequately hydrated and attend routine kidney function blood tests. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "lisinopril",
+    "drug_b": "potassium",
+    "severity": "severe",
+    "summary": "ACE inhibitors like lisinopril retain potassium; adding potassium supplements can cause dangerously high potassium (hyperkalemia).",
+    "advice": "Avoid potassium supplements or salt substitutes unless prescribed with lab monitoring. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "lisinopril",
+    "drug_b": "spironolactone",
+    "severity": "severe",
+    "summary": "Both medicines raise blood potassium levels and may affect kidney function when combined.",
+    "advice": "Requires regular blood potassium and creatinine checks. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "lisinopril",
+    "drug_b": "ibuprofen",
+    "severity": "moderate",
+    "summary": "Ibuprofen can reduce lisinopril's blood-pressure lowering effect and strain the kidneys in older adults.",
+    "advice": "Avoid frequent NSAID use; ask your doctor or pharmacist about safer pain options."
+  },
+  {
+    "drug_a": "enalapril",
+    "drug_b": "ibuprofen",
+    "severity": "moderate",
+    "summary": "NSAIDs like ibuprofen may weaken enalapril's blood pressure control and stress kidney function.",
+    "advice": "Limit NSAID use and stay hydrated. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "losartan",
+    "drug_b": "potassium",
+    "severity": "severe",
+    "summary": "Losartan combined with potassium supplements can elevate blood potassium to unsafe levels.",
+    "advice": "Do not take extra potassium without medical supervision. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "losartan",
+    "drug_b": "ibuprofen",
+    "severity": "moderate",
+    "summary": "Ibuprofen can reduce blood pressure control and increase kidney strain when paired with losartan.",
+    "advice": "Consult your doctor or pharmacist before using painkillers alongside blood pressure medicines."
+  },
+  {
+    "drug_a": "amlodipine",
+    "drug_b": "simvastatin",
+    "severity": "moderate",
+    "summary": "Amlodipine increases simvastatin levels in the blood, raising the risk of muscle pain or weakness.",
+    "advice": "Report unexplained muscle aches and confirm your simvastatin dose limit (often 20 mg max) with your doctor or pharmacist."
+  },
+  {
+    "drug_a": "atorvastatin",
+    "drug_b": "clarithromycin",
+    "severity": "severe",
+    "summary": "Clarithromycin slows the breakdown of atorvastatin, increasing risk of muscle toxicity.",
+    "advice": "Your doctor may temporarily pause or adjust your statin during antibiotic therapy. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "atorvastatin",
+    "drug_b": "azithromycin",
+    "severity": "mild",
+    "summary": "Minor potential for increased muscle soreness in sensitive elderly patients, though generally safer than clarithromycin.",
+    "advice": "Report any unusual muscle cramps or dark urine. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "metoprolol",
+    "drug_b": "verapamil",
+    "severity": "severe",
+    "summary": "Both slow heart rate and heart electrical conduction, risking severe bradycardia or fainting.",
+    "advice": "Do not combine unless closely monitored by a cardiologist. Seek medical care if dizzy and consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "atenolol",
+    "drug_b": "amlodipine",
+    "severity": "mild",
+    "summary": "Often prescribed together intentionally, but can occasionally cause excess blood pressure drop or dizziness on standing.",
+    "advice": "Stand up slowly from sitting or lying positions and monitor blood pressure. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "digoxin",
+    "drug_b": "furosemide",
+    "severity": "severe",
+    "summary": "Furosemide lowers potassium, which makes digoxin toxicity (nausea, vision changes, irregular heartbeat) much more likely.",
+    "advice": "Regular potassium and digoxin blood tests are essential. Consult your doctor or pharmacist immediately if nausea or visual halos appear."
+  },
+  {
+    "drug_a": "digoxin",
+    "drug_b": "amiodarone",
+    "severity": "severe",
+    "summary": "Amiodarone can nearly double blood digoxin levels, risking heart rhythm toxicity.",
+    "advice": "Digoxin dose usually needs reduction when starting amiodarone. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "levothyroxine",
+    "drug_b": "calcium",
+    "severity": "moderate",
+    "summary": "Calcium supplements bind levothyroxine in the gut and prevent proper thyroid hormone absorption.",
+    "advice": "Separate levothyroxine and calcium supplements by at least 4 hours. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "levothyroxine",
+    "drug_b": "iron",
+    "severity": "moderate",
+    "summary": "Iron tablets block absorption of levothyroxine if taken at the same time.",
+    "advice": "Take levothyroxine on an empty stomach in the morning and wait at least 4 hours before iron. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "levothyroxine",
+    "drug_b": "omeprazole",
+    "severity": "mild",
+    "summary": "Reduced stomach acid from omeprazole can slightly lower levothyroxine absorption.",
+    "advice": "Take levothyroxine consistently 30–60 minutes before breakfast and monitor TSH levels. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "ciprofloxacin",
+    "drug_b": "calcium",
+    "severity": "moderate",
+    "summary": "Calcium and dairy products bind ciprofloxacin in the stomach, making the antibiotic much less effective.",
+    "advice": "Take ciprofloxacin 2 hours before or 6 hours after calcium supplements or heavy dairy. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "ciprofloxacin",
+    "drug_b": "tizanidine",
+    "severity": "severe",
+    "summary": "Ciprofloxacin dramatically raises tizanidine levels, causing dangerous drops in blood pressure and extreme drowsiness.",
+    "advice": "This combination is generally contraindicated. Contact your doctor or pharmacist immediately before taking together."
+  },
+  {
+    "drug_a": "paracetamol",
+    "drug_b": "warfarin",
+    "severity": "mild",
+    "summary": "Regular high doses of paracetamol (acetaminophen) over several days can mildly boost warfarin's blood-thinning effect.",
+    "advice": "Occasional low doses are usually fine, but inform your doctor or pharmacist if taking paracetamol daily."
+  },
+  {
+    "drug_a": "acetaminophen",
+    "drug_b": "warfarin",
+    "severity": "mild",
+    "summary": "Repeated daily acetaminophen use can modestly raise INR/bleeding tendency with warfarin.",
+    "advice": "Keep doses within safe limits and mention daily use to your doctor or pharmacist."
+  },
+  {
+    "drug_a": "tramadol",
+    "drug_b": "sertraline",
+    "severity": "severe",
+    "summary": "Both increase brain serotonin levels, raising the risk of serotonin syndrome (confusion, tremor, fever) and falls in older adults.",
+    "advice": "Watch for agitation, sweating, or muscle twitching. Consult your doctor or pharmacist before combining."
+  },
+  {
+    "drug_a": "alprazolam",
+    "drug_b": "zolpidem",
+    "severity": "severe",
+    "summary": "Combining two sedatives causes excessive drowsiness, confusion, slowed breathing, and high fall risk in elderly patients.",
+    "advice": "Avoid taking together unless explicitly directed; fall precautions are critical. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "alprazolam",
+    "drug_b": "tramadol",
+    "severity": "severe",
+    "summary": "Co-using opioids and benzodiazepines risks severe sedation and respiratory depression.",
+    "advice": "Seek immediate medical advice before combining these medicines. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "gabapentin",
+    "drug_b": "alprazolam",
+    "severity": "moderate",
+    "summary": "Additive sedation, dizziness, and unsteadiness increase fall risk in seniors.",
+    "advice": "Avoid driving or walking unassisted in the dark if drowsy. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "prednisolone",
+    "drug_b": "ibuprofen",
+    "severity": "moderate",
+    "summary": "Steroids plus NSAIDs substantially raise the risk of stomach ulcers and gastrointestinal bleeding.",
+    "advice": "Ask your doctor or pharmacist whether stomach protection is needed or if ibuprofen should be avoided."
+  },
+  {
+    "drug_a": "prednisolone",
+    "drug_b": "metformin",
+    "severity": "mild",
+    "summary": "Steroids can raise blood sugar levels, counteracting metformin's diabetes control.",
+    "advice": "Check blood sugar more frequently during steroid courses. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "tamsulosin",
+    "drug_b": "amlodipine",
+    "severity": "mild",
+    "summary": "Both relax blood vessels and may cause lightheadedness when standing up quickly.",
+    "advice": "Sit at the edge of the bed briefly before standing. Consult your doctor or pharmacist if dizzy."
+  },
+  {
+    "drug_a": "sildenafil",
+    "drug_b": "nitroglycerin",
+    "severity": "severe",
+    "summary": "Life-threatening drop in blood pressure can occur when nitrates and sildenafil are combined.",
+    "advice": "Never combine these medicines. Seek urgent medical guidance and consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "furosemide",
+    "drug_b": "ibuprofen",
+    "severity": "moderate",
+    "summary": "Ibuprofen reduces furosemide's fluid-removing effect and can strain elderly kidneys.",
+    "advice": "Monitor swelling/weight and consult your doctor or pharmacist before taking pain relievers."
+  },
+  {
+    "drug_a": "pantoprazole",
+    "drug_b": "calcium",
+    "severity": "mild",
+    "summary": "Long-term acid suppression can slightly reduce calcium carbonate absorption.",
+    "advice": "Taking calcium with food or using calcium citrate may help. Consult your doctor or pharmacist."
+  },
+  {
+    "drug_a": "allopurinol",
+    "drug_b": "azathioprine",
+    "severity": "severe",
+    "summary": "Allopurinol blocks azathioprine breakdown, leading to dangerously high drug levels and low blood counts.",
+    "advice": "Requires major dose reduction and specialist oversight. Consult your doctor or pharmacist immediately."
+  },
+  {
+    "drug_a": "aspirin",
+    "drug_b": "naproxen",
+    "severity": "moderate",
+    "summary": "Combining aspirin and naproxen increases stomach bleeding risk and can blunt aspirin's heart benefit.",
+    "advice": "Avoid overlapping NSAIDs without physician guidance. Consult your doctor or pharmacist."
+  }
+]
