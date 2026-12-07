@@ -1,8 +1,8 @@
-import { createWorker } from "tesseract.js";
+import { createWorker, PSM } from "tesseract.js";
 
 /**
- * Runs client-side Tesseract.js OCR on a preprocessed image DataURL,
- * with an optional Google Cloud Vision fallback if configured via VITE_GOOGLE_VISION_API_KEY.
+ * Runs client-side Tesseract.js OCR tuned for structured prescription text,
+ * with automatic PSM-4/PSM-6 fallback if confidence is low, plus optional Google Vision fallback.
  */
 export async function runPrescriptionOcr(preprocessedDataUrl, onProgress = () => {}) {
   const visionKey = import.meta.env?.VITE_GOOGLE_VISION_API_KEY;
@@ -15,13 +15,33 @@ export async function runPrescriptionOcr(preprocessedDataUrl, onProgress = () =>
         }
       },
     });
-    const result = await worker.recognize(preprocessedDataUrl);
+
+    // Pass 1: Uniform block of text (best for printed / typed prescriptions)
+    await worker.setParameters({
+      tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+      preserve_interword_spaces: "1",
+    });
+    const pass1 = await worker.recognize(preprocessedDataUrl);
+    let text = pass1?.data?.text || "";
+    let confidence = pass1?.data?.confidence || 0;
+
+    // Pass 2: Single-column variable-size lines if Pass 1 confidence is weak or short
+    if (confidence < 62 || text.trim().length < 25) {
+      await worker.setParameters({
+        tessedit_pageseg_mode: PSM.SINGLE_COLUMN,
+        preserve_interword_spaces: "1",
+      });
+      const pass2 = await worker.recognize(preprocessedDataUrl);
+      const text2 = pass2?.data?.text || "";
+      const conf2 = pass2?.data?.confidence || 0;
+      if (conf2 > confidence || text2.trim().length > text.trim().length + 10) {
+        text = text2;
+        confidence = conf2;
+      }
+    }
+
     await worker.terminate();
 
-    const text = result?.data?.text || "";
-    const confidence = result?.data?.confidence || 0;
-
-    // Optional cloud fallback when Tesseract confidence is very low
     if (visionKey && confidence < 45) {
       const cloudText = await runGoogleVisionFallback(preprocessedDataUrl, visionKey);
       if (cloudText) return { text: cloudText, confidence: 85, engine: "google_vision" };
