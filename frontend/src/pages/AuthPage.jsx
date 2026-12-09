@@ -126,6 +126,12 @@ export default function AuthPage() {
               onClick={() => {
                 setTab(t.id);
                 setError("");
+                if (t.id === "signup") {
+                  setEmail("");
+                  setPassword("");
+                  setName("");
+                  setRole("patient");
+                }
               }}
               className={`flex-1 py-2 rounded-lg transition ${
                 tab === t.id ? "bg-white dark:bg-slate-900 shadow text-teal-700 dark:text-teal-400" : "text-slate-500"
@@ -147,6 +153,13 @@ export default function AuthPage() {
           <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-sm">
             {error}
           </div>
+        )}
+
+        {tab === "signup" && (
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Create a separate account for this patient. Use an email address as the username and
+            choose a private password. Select “Patient (Elderly)” to create their patient profile.
+          </p>
         )}
 
         {tab === "link" ? (
@@ -176,6 +189,7 @@ export default function AuthPage() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Raghavan Nair"
+                    autoComplete="name"
                     className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent"
                     required
                   />
@@ -212,6 +226,7 @@ export default function AuthPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                autoComplete={tab === "signup" ? "email" : "username"}
                 className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent"
                 required
               />
@@ -223,6 +238,8 @@ export default function AuthPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                autoComplete={tab === "signup" ? "new-password" : "current-password"}
+                minLength={tab === "signup" ? 8 : undefined}
                 className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent"
                 required
               />
