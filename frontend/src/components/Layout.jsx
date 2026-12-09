@@ -18,6 +18,7 @@ import {
   Settings,
   ShieldAlert,
   Sun,
+  UserPlus,
   Users,
   Wifi,
   WifiOff,
@@ -151,15 +152,24 @@ export default function Layout({ children }) {
                 </div>
               </>
             ) : (
-              <button
-                onClick={() => {
-                  loginDemo("patient");
-                  navigate("/patient");
-                }}
-                className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold shadow-sm"
-              >
-                {t("actions.tryDemo")}
-              </button>
+              <>
+                <button
+                  onClick={() => {
+                    loginDemo("patient");
+                    navigate("/patient");
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold shadow-sm"
+                >
+                  {t("actions.tryDemo")}
+                </button>
+                <button
+                  onClick={() => navigate("/auth", { state: { authTab: "signup" } })}
+                  className="px-3.5 py-2 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 text-xs sm:text-sm font-bold shadow-sm"
+                >
+                  <UserPlus className="inline w-4 h-4 mr-1" />
+                  Create Account
+                </button>
+              </>
             )}
 
             <button

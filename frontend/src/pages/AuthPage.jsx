@@ -1,16 +1,18 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { HeartPulse, KeyRound, Stethoscope, UserPlus, Users } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 
 export default function AuthPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { loginDemo, loginPocketBase, signupPocketBase, linkCaregiverByCode, activePatient, pbConnected } = useApp();
 
-  const [tab, setTab] = useState("login"); // login | signup | link
-  const [email, setEmail] = useState("patient.demo@medmate.local");
-  const [password, setPassword] = useState("MedMateDemo123!");
+  const initialAuthTab = location.state?.authTab === "signup" ? "signup" : "login";
+  const [tab, setTab] = useState(initialAuthTab); // login | signup | link
+  const [email, setEmail] = useState(initialAuthTab === "signup" ? "" : "patient.demo@medmate.local");
+  const [password, setPassword] = useState(initialAuthTab === "signup" ? "" : "MedMateDemo123!");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState("patient");

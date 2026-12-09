@@ -10,6 +10,7 @@ import {
   Mic,
   ShieldAlert,
   Sparkles,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
@@ -58,10 +59,17 @@ export default function LandingPage() {
               Try Caregiver Dashboard
             </button>
             <button
-              onClick={() => navigate("/auth")}
+              onClick={() => navigate("/auth", { state: { authTab: "login" } })}
               className="btn-elder bg-transparent hover:bg-white/10 border border-white/40 text-white text-sm"
             >
-              Sign In / Link Invite Code
+              Sign In
+            </button>
+            <button
+              onClick={() => navigate("/auth", { state: { authTab: "signup" } })}
+              className="btn-elder bg-white text-teal-800 hover:bg-teal-50 shadow-lg text-sm"
+            >
+              <UserPlus className="w-4 h-4" />
+              Create Account
             </button>
           </div>
         </div>
