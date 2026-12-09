@@ -3,6 +3,23 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { HeartPulse, KeyRound, Stethoscope, UserPlus, Users } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
+import { PB_URL } from "../lib/pb";
+
+function getAuthErrorMessage(error) {
+  if (error?.status === 0) {
+    return `Cannot reach PocketBase at ${PB_URL}. Start the backend with "npm run dev:backend" from the project folder, then retry.`;
+  }
+
+  const fieldErrors = Object.entries(error?.response?.data || {})
+    .filter(([, detail]) => typeof detail?.message === "string")
+    .map(([field, detail]) => `${field}: ${detail.message}`);
+  if (fieldErrors.length > 0) return fieldErrors.join(" ");
+
+  const message = error?.response?.message || error?.message;
+  return message && message !== "Something went wrong while processing your request."
+    ? message
+    : "Account creation failed. Check the email and password, or try signing in if this email is already registered.";
+}
 
 export default function AuthPage() {
   const navigate = useNavigate();
@@ -32,10 +49,7 @@ export default function AuthPage() {
       }
       navigate(role === "caregiver" ? "/caregiver" : "/patient");
     } catch (err) {
-      setError(
-        err?.message ||
-          "Could not reach PocketBase server. You can use the instant Demo buttons below!"
-      );
+      setError(getAuthErrorMessage(err));
     } finally {
       setBusy(false);
     }
