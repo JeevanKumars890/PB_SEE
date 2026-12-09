@@ -22,6 +22,7 @@ import {
   removeOfflineAction,
 } from "../lib/offlineQueue";
 import { pb, checkPocketBaseHealth } from "../lib/pb";
+import { isValidMedicationSchedule } from "../lib/medicationSchedule";
 import { generateScheduleFromFrequency } from "../lib/ocr/parser";
 
 const AppContext = createContext(null);
@@ -246,21 +247,31 @@ export function AppProvider({ children }) {
       if (pats.length > 0) {
         setPatients(pats);
         setActivePatientId(pats[0].id);
-        const [meds, logs, syms, notifs, patientAppointments, refills] = await Promise.all([
+        const [meds, logs, syms, notifs, patientAppointments, refills, schedules] = await Promise.all([
           pb.collection("medicines").getFullList({ filter: `patient = "${pats[0].id}"` }),
           pb.collection("dose_logs").getFullList({ filter: `patient = "${pats[0].id}"`, sort: "-scheduled_for" }),
           pb.collection("symptoms").getFullList({ filter: `patient = "${pats[0].id}"`, sort: "-occurred_at" }),
           pb.collection("notifications").getFullList({ sort: "-created" }),
           pb.collection("appointments").getFullList({ filter: `patient = "${pats[0].id}"`, sort: "starts_at" }),
           pb.collection("refills").getFullList({ filter: `patient = "${pats[0].id}"` }),
+          pb.collection("schedules").getFullList({ filter: `patient = "${pats[0].id}"`, sort: "time_of_day" }),
         ]);
         setMedicines(
           meds.map((medicine) => {
             const refill = refills.find((record) => record.medicine === medicine.id);
+            const medicineSchedules = schedules.filter(
+              (schedule) => schedule.medicine === medicine.id && schedule.is_active
+            );
             return {
               ...medicine,
               times:
-                medicine.times ||
+                medicineSchedules.length > 0
+                  ? medicineSchedules.map((schedule) => ({
+                      id: schedule.id,
+                      time_of_day: schedule.time_of_day,
+                      slot_label: schedule.slot_label,
+                    }))
+                  : medicine.times ||
                 generateScheduleFromFrequency(medicine.frequency_label).times.map((time) => ({
                   time_of_day: time.time,
                   slot_label: time.slot,
@@ -272,7 +283,19 @@ export function AppProvider({ children }) {
             };
           })
         );
-        setDoseLogs(logs);
+        setDoseLogs(
+          logs.map((log) => {
+            const medicine = meds.find((item) => item.id === log.medicine);
+            const schedule = schedules.find((item) => item.id === log.schedule);
+            return {
+              ...log,
+              medicine_name: medicine?.name || "Medicine",
+              dosage: medicine?.dosage || "",
+              time_of_day: schedule?.time_of_day || log.time_of_day || "",
+              slot_label: schedule?.slot_label || log.slot_label || "",
+            };
+          })
+        );
         setSymptoms(syms);
         setNotifications(notifs);
         setAppointments(patientAppointments);
@@ -413,7 +436,13 @@ export function AppProvider({ children }) {
 
   const addMedicineWithSchedules = async (medInput) => {
     const pid = activePatient?.id || "demo-pat-1";
-    const { times, frequency_label } = generateScheduleFromFrequency(medInput.frequency_label);
+    const generatedSchedule = generateScheduleFromFrequency(medInput.frequency_label);
+    const times = medInput.times?.length ? medInput.times : generatedSchedule.times;
+    if (!isValidMedicationSchedule(times)) {
+      showToast("Add at least one valid, unique dose time.", "amber");
+      return null;
+    }
+    const frequency_label = generatedSchedule.frequency_label;
     const warnings = checkInteractionsAgainstList(medInput.name, patientMedicines);
 
     const newMed = {
@@ -431,7 +460,11 @@ export function AppProvider({ children }) {
       pill_color: medInput.pill_color || "#cbd5e1",
       pill_shape: medInput.pill_shape || "round",
       is_active: true,
-      times: times.map((t, i) => ({ id: `sch-${Date.now()}-${i}`, time_of_day: t.time, slot_label: t.slot })),
+      times: times.map((time, i) => ({
+        id: `sch-${Date.now()}-${i}`,
+        time_of_day: time.time_of_day || time.time,
+        slot_label: time.slot_label || time.slot || "custom",
+      })),
       stock: Number(medInput.stock ?? 30),
       low_stock_threshold: Number(medInput.low_stock_threshold ?? 7),
       expiry_date: medInput.expiry_date || new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10),
@@ -455,7 +488,9 @@ export function AppProvider({ children }) {
     }));
 
     setMedicines((prev) => [newMed, ...prev]);
-    setDoseLogs((prev) => [...newLogs, ...prev]);
+    if (mode !== "pocketbase" || !pb.authStore.isValid) {
+      setDoseLogs((prev) => [...newLogs, ...prev]);
+    }
     appendAudit("medicine.create", `Added ${newMed.name} (${newMed.dosage})`);
 
     if (warnings.length > 0) {
@@ -490,15 +525,21 @@ export function AppProvider({ children }) {
           pill_color: newMed.pill_color,
           is_active: true,
         });
+        const createdSchedules = [];
         for (const t of newMed.times) {
-          await pb.collection("schedules").create({
+          const schedule = await pb.collection("schedules").create({
             patient: pid,
             medicine: createdMed.id,
             time_of_day: t.time_of_day,
-            slot_label: t.slot_label,
+            slot_label: t.slot_label || "custom",
             days_of_week: [0, 1, 2, 3, 4, 5, 6],
             dose_amount: newMed.dosage,
             is_active: true,
+          });
+          createdSchedules.push({
+            id: schedule.id,
+            time_of_day: schedule.time_of_day,
+            slot_label: schedule.slot_label,
           });
         }
         const refill = await pb.collection("refills").create({
@@ -514,7 +555,7 @@ export function AppProvider({ children }) {
         setMedicines((prev) =>
           prev.map((medicine) =>
             medicine.id === newMed.id
-              ? { ...medicine, id: createdMed.id, refill_id: refill.id }
+              ? { ...medicine, id: createdMed.id, refill_id: refill.id, times: createdSchedules }
               : medicine
           )
         );
@@ -530,6 +571,179 @@ export function AppProvider({ children }) {
     }
 
     return { newMed, warnings };
+  };
+
+  const updateMedicineAndSchedules = async (medId, medInput) => {
+    const existing = medicines.find((medicine) => medicine.id === medId);
+    const times = medInput.times || existing?.times || [];
+    if (!existing || !medInput.name?.trim() || !medInput.dosage?.trim()) {
+      showToast("Enter a medicine name and dosage.", "amber");
+      return false;
+    }
+    if (!isValidMedicationSchedule(times)) {
+      showToast("Add at least one valid, unique dose time.", "amber");
+      return false;
+    }
+
+    const fields = {
+      name: medInput.name.trim(),
+      generic_name: normalizeDrugName(medInput.generic_name || medInput.name),
+      dosage: medInput.dosage.trim(),
+      form: medInput.form || existing.form || "tablet",
+      frequency_label: String(medInput.frequency_label || existing.frequency_label || "").trim(),
+      food_rule: medInput.food_rule || existing.food_rule || "after_food",
+      avoid_with: medInput.avoid_with || "",
+      plain_explanation: medInput.plain_explanation || existing.plain_explanation || "",
+      pill_appearance: medInput.pill_appearance || "",
+      pill_color: medInput.pill_color || existing.pill_color || "#cbd5e1",
+      pill_shape: medInput.pill_shape || existing.pill_shape || "round",
+      stock:
+        medInput.stock === ""
+          ? existing.stock
+          : Number(medInput.stock ?? existing.stock ?? 0),
+      low_stock_threshold: Number(medInput.low_stock_threshold ?? existing.low_stock_threshold ?? 7),
+      expiry_date: medInput.expiry_date || existing.expiry_date || "",
+      interaction_warnings: checkInteractionsAgainstList(
+        medInput.name,
+        patientMedicines.filter((medicine) => medicine.id !== medId)
+      ),
+    };
+    if (!fields.frequency_label) {
+      showToast("Enter the prescribed frequency.", "amber");
+      return false;
+    }
+
+    const updatedTimes = times.map((time, index) => ({
+      id: existing.times?.[index]?.id || `sch-${Date.now()}-${index}`,
+      time_of_day: time.time_of_day || time.time,
+      slot_label: time.slot_label || time.slot || "custom",
+    }));
+
+    if (mode === "pocketbase" && pb.authStore.isValid) {
+      try {
+        const updatedRecord = await pb.collection("medicines").update(medId, {
+          name: fields.name,
+          generic_name: fields.generic_name,
+          dosage: fields.dosage,
+          form: fields.form,
+          frequency_label: fields.frequency_label,
+          food_rule: fields.food_rule,
+          avoid_with: fields.avoid_with,
+          plain_explanation: fields.plain_explanation,
+          pill_appearance: fields.pill_appearance,
+          pill_color: fields.pill_color,
+          interaction_warnings: fields.interaction_warnings,
+        });
+        const schedules = await pb.collection("schedules").getFullList({
+          filter: `medicine = "${medId}"`,
+          sort: "time_of_day",
+        });
+        const savedSchedules = [];
+        for (const [index, time] of updatedTimes.entries()) {
+          const scheduleFields = {
+            time_of_day: time.time_of_day,
+            slot_label: time.slot_label,
+            dose_amount: fields.dosage,
+            is_active: true,
+          };
+          const schedule = schedules[index];
+          const savedSchedule = schedule
+            ? await pb.collection("schedules").update(schedule.id, scheduleFields)
+            : await pb.collection("schedules").create({
+                ...scheduleFields,
+                patient: existing.patient,
+                medicine: medId,
+                days_of_week: [0, 1, 2, 3, 4, 5, 6],
+              });
+          savedSchedules.push({
+            id: savedSchedule.id,
+            time_of_day: savedSchedule.time_of_day,
+            slot_label: savedSchedule.slot_label,
+          });
+        }
+        for (const schedule of schedules.slice(updatedTimes.length)) {
+          if (schedule.is_active) {
+            await pb.collection("schedules").update(schedule.id, { is_active: false });
+          }
+        }
+        const today = new Date().toISOString().slice(0, 10);
+        const pendingToday = await pb.collection("dose_logs").getFullList({
+          filter: `medicine = "${medId}" && local_date = "${today}" && status = "pending"`,
+        });
+        await Promise.all(
+          pendingToday.map((log) => pb.collection("dose_logs").delete(log.id))
+        );
+        setDoseLogs((prev) =>
+          prev.filter(
+            (log) =>
+              !(
+                log.medicine === medId &&
+                log.local_date === today &&
+                log.status === "pending"
+              )
+          )
+        );
+        if (existing.refill_id) {
+          await pb.collection("refills").update(existing.refill_id, {
+            current_count: fields.stock,
+            low_stock_threshold: fields.low_stock_threshold,
+            expiry_date: fields.expiry_date || "",
+          });
+        }
+        setMedicines((prev) =>
+          prev.map((medicine) =>
+            medicine.id === medId
+              ? { ...medicine, ...updatedRecord, ...fields, times: savedSchedules }
+              : medicine
+          )
+        );
+      } catch (error) {
+        console.error("PocketBase medicine update failed", error);
+        await hydrateFromPocketBase();
+        showToast("Could not save all medicine changes. Check the current values and retry.", "amber");
+        return false;
+      }
+    } else {
+      setMedicines((prev) =>
+        prev.map((medicine) =>
+          medicine.id === medId ? { ...medicine, ...fields, times: updatedTimes } : medicine
+        )
+      );
+      const today = new Date().toISOString().slice(0, 10);
+      setDoseLogs((prev) => {
+        const todayPending = prev
+          .filter(
+            (log) =>
+              log.medicine === medId &&
+              log.local_date === today &&
+              log.status === "pending"
+          )
+          .sort((a, b) => (a.time_of_day || "").localeCompare(b.time_of_day || ""));
+        const pendingIds = new Set(todayPending.map((log) => log.id));
+        const retained = prev.filter((log) => !pendingIds.has(log.id));
+        const replacementLogs = updatedTimes.map((time, index) => ({
+          ...(todayPending[index] || {
+            id: `dl-${Date.now()}-${index}`,
+            patient: existing.patient,
+            medicine: medId,
+            source: "schedule",
+            taken_at: null,
+          }),
+          medicine_name: fields.name,
+          dosage: fields.dosage,
+          time_of_day: time.time_of_day,
+          slot_label: time.slot_label,
+          local_date: today,
+          scheduled_for: `${today}T${time.time_of_day}:00`,
+          status: "pending",
+        }));
+        return [...replacementLogs, ...retained];
+      });
+    }
+
+    appendAudit("medicine.updated", `${fields.name} and its schedule`);
+    showToast("Medicine and schedule updated.", "teal");
+    return true;
   };
 
   const deleteMedicine = (medId) => {
@@ -864,6 +1078,7 @@ export function AppProvider({ children }) {
         logout,
         markDoseStatus,
         addMedicineWithSchedules,
+        updateMedicineAndSchedules,
         deleteMedicine,
         refillMedicineStock,
         saveAppointment,

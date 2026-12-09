@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Download,
   PackagePlus,
+  Pencil,
   Plus,
   ShieldAlert,
   Trash2,
@@ -11,41 +12,78 @@ import {
 import { useApp } from "../contexts/AppContext";
 import PillAvatar from "../components/PillAvatar";
 import { checkInteractionsAgainstList } from "../lib/interactions";
+import { generateScheduleFromFrequency } from "../lib/ocr/parser";
 import { exportMedicationListPdf } from "../lib/medicationListPdf";
+
+function createMedicineForm(medicine = {}) {
+  const defaultTimes = generateScheduleFromFrequency("1-0-1").times.map((time) => ({
+    time_of_day: time.time,
+    slot_label: time.slot,
+  }));
+  return {
+    name: medicine.name || "",
+    dosage: medicine.dosage || "500 mg",
+    frequency_label: medicine.frequency_label || "1-0-1",
+    food_rule: medicine.food_rule || "after_food",
+    avoid_with: medicine.avoid_with || "",
+    pill_appearance: medicine.pill_appearance || "White round tablet",
+    pill_color: medicine.pill_color || "#f8fafc",
+    pill_shape: medicine.pill_shape || "round",
+    stock: medicine.id ? medicine.stock ?? "" : 30,
+    low_stock_threshold: medicine.low_stock_threshold ?? 7,
+    expiry_date: medicine.id
+      ? String(medicine.expiry_date || "").slice(0, 10)
+      : new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10),
+    times: medicine.times?.length
+      ? medicine.times.map((time) => ({ ...time }))
+      : defaultTimes,
+  };
+}
 
 export default function MedicinesPage() {
   const {
     activePatient,
     medicines,
     addMedicineWithSchedules,
+    updateMedicineAndSchedules,
     deleteMedicine,
     refillMedicineStock,
     showToast,
   } = useApp();
   const [showAdd, setShowAdd] = useState(false);
+  const [editingMedicineId, setEditingMedicineId] = useState(null);
   const [refillAmount, setRefillAmount] = useState(30);
-  const [form, setForm] = useState({
-    name: "",
-    dosage: "500 mg",
-    frequency_label: "1-0-1",
-    food_rule: "after_food",
-    avoid_with: "",
-    pill_appearance: "White round tablet",
-    pill_color: "#f8fafc",
-    pill_shape: "round",
-    stock: 30,
-    low_stock_threshold: 7,
-    expiry_date: "2027-06-01",
-  });
+  const [form, setForm] = useState(() => createMedicineForm());
 
-  const liveWarnings = form.name ? checkInteractionsAgainstList(form.name, medicines) : [];
+  const liveWarnings = form.name
+    ? checkInteractionsAgainstList(
+        form.name,
+        medicines.filter((medicine) => medicine.id !== editingMedicineId)
+      )
+    : [];
 
-  const handleAdd = async (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     if (!form.name.trim()) return;
-    await addMedicineWithSchedules(form);
-    setForm({ ...form, name: "", avoid_with: "" });
+    const saved = editingMedicineId
+      ? await updateMedicineAndSchedules(editingMedicineId, form)
+      : await addMedicineWithSchedules(form);
+    if (!saved) return;
+    setForm(createMedicineForm());
+    setEditingMedicineId(null);
     setShowAdd(false);
+  };
+
+  const startEditing = (medicine) => {
+    setForm(createMedicineForm(medicine));
+    setEditingMedicineId(medicine.id);
+    setShowAdd(true);
+  };
+
+  const closeForm = () => {
+    setShowAdd(false);
+    setEditingMedicineId(null);
+    setForm(createMedicineForm());
   };
 
   const handleExportMedicationList = async () => {
@@ -87,21 +125,31 @@ export default function MedicinesPage() {
             Share / Download List
           </button>
           <button
-            onClick={() => setShowAdd(!showAdd)}
+            onClick={() => {
+              if (showAdd) {
+                closeForm();
+              } else {
+                setForm(createMedicineForm());
+                setEditingMedicineId(null);
+                setShowAdd(true);
+              }
+            }}
             className="btn-elder bg-teal-600 hover:bg-teal-700 text-white"
           >
             <Plus className="w-5 h-5" />
-            Add Medicine Manually
+            {showAdd ? "Close Form" : "Add Medicine Manually"}
           </button>
         </div>
       </div>
 
       {showAdd && (
         <form
-          onSubmit={handleAdd}
+          onSubmit={handleSave}
           className="hc-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-4"
         >
-          <h2 className="text-lg font-display font-bold">Add Medicine & Auto-Generate Schedule</h2>
+          <h2 className="text-lg font-display font-bold">
+            {editingMedicineId ? "Edit Medicine & Schedule" : "Add Medicine & Schedule"}
+          </h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <input
               value={form.name}
@@ -171,6 +219,86 @@ export default function MedicinesPage() {
             />
           </div>
 
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold">Dose times</h3>
+                <p className="text-xs text-slate-500">
+                  Set one time for each scheduled dose. These times drive reminders.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((current) => ({
+                      ...current,
+                      times: generateScheduleFromFrequency(current.frequency_label).times.map((time) => ({
+                        time_of_day: time.time,
+                        slot_label: time.slot,
+                      })),
+                    }))
+                  }
+                  className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold"
+                >
+                  Suggested times
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((current) => ({
+                      ...current,
+                      times: [...current.times, { time_of_day: "08:30", slot_label: "custom" }],
+                    }))
+                  }
+                  className="px-3 py-2 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 text-sm font-bold"
+                >
+                  <Plus className="inline w-4 h-4 mr-1" />
+                  Add dose time
+                </button>
+              </div>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {form.times.map((time, index) => (
+                <div key={time.id || index} className="flex items-end gap-2">
+                  <label className="flex-1 text-sm font-semibold">
+                    Dose {index + 1}
+                    <input
+                      type="time"
+                      value={time.time_of_day}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          times: current.times.map((entry, entryIndex) =>
+                            entryIndex === index
+                              ? { ...entry, time_of_day: event.target.value, slot_label: "custom" }
+                              : entry
+                          ),
+                        }))
+                      }
+                      required
+                      className="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((current) => ({
+                        ...current,
+                        times: current.times.filter((_, entryIndex) => entryIndex !== index),
+                      }))
+                    }
+                    disabled={form.times.length <= 1}
+                    aria-label={`Remove dose ${index + 1}`}
+                    className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {liveWarnings.length > 0 && (
             <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 space-y-1 text-sm text-rose-800 dark:text-rose-200">
               <div className="font-bold flex items-center gap-2">
@@ -186,11 +314,11 @@ export default function MedicinesPage() {
 
           <div className="flex gap-2">
             <button type="submit" className="btn-elder bg-teal-600 text-white">
-              Save Medicine
+              {editingMedicineId ? "Save Changes" : "Save Medicine"}
             </button>
             <button
               type="button"
-              onClick={() => setShowAdd(false)}
+              onClick={closeForm}
               className="btn-elder bg-slate-100 dark:bg-slate-800"
             >
               Cancel
@@ -229,13 +357,24 @@ export default function MedicinesPage() {
                     </p>
                   </div>
                 </div>
-                <button
-                  onClick={() => deleteMedicine(med.id)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                  title="Remove medicine"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => startEditing(med)}
+                    className="p-2 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-teal-50"
+                    title={`Edit ${med.name} and dose times`}
+                    aria-label={`Edit ${med.name} and dose times`}
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => deleteMedicine(med.id)}
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    title="Remove medicine"
+                    aria-label={`Remove ${med.name}`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <p className="text-sm text-slate-700 dark:text-slate-300">{med.plain_explanation}</p>

@@ -11,6 +11,7 @@ import {
   selectBestPrescriptionOcrResult,
 } from "../lib/ocr/parser";
 import { buildDoseReminderText, interpretVoiceCommand } from "../lib/voice";
+import { isValidMedicationSchedule } from "../lib/medicationSchedule";
 
 describe("OCR Prescription Parser", () => {
   it("parses Indian prescription format with 1-0-1 and food rules", () => {
@@ -140,5 +141,15 @@ describe("Voice Command Interpreter", () => {
     const dose = { medicine_name: "Metformin", dosage: "500 mg", time_of_day: "08:30" };
     expect(buildDoseReminderText(dose, "hi")).toContain("Metformin, मात्रा 500 mg, समय 08:30");
     expect(buildDoseReminderText(null, "ta")).toContain("மருந்துகளையும்");
+  });
+});
+
+describe("Medication schedule validation", () => {
+  it("accepts unique 24-hour dose times and rejects empty, invalid, or duplicate times", () => {
+    expect(isValidMedicationSchedule([{ time_of_day: "08:30" }, { time_of_day: "20:30" }])).toBe(true);
+    expect(isValidMedicationSchedule([{ time: "08:30" }])).toBe(true);
+    expect(isValidMedicationSchedule([])).toBe(false);
+    expect(isValidMedicationSchedule([{ time_of_day: "25:00" }])).toBe(false);
+    expect(isValidMedicationSchedule([{ time_of_day: "08:30" }, { time_of_day: "08:30" }])).toBe(false);
   });
 });
