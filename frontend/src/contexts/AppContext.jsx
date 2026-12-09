@@ -39,7 +39,12 @@ export function AppProvider({ children }) {
     const saved = localStorage.getItem("medmate_demo_user");
     return saved ? JSON.parse(saved) : null;
   });
-  const [patients, setPatients] = useState(DEMO_PATIENTS);
+  const [patients, setPatients] = useState(() =>
+    DEMO_PATIENTS.map((patient) => ({
+      ...patient,
+      ...JSON.parse(localStorage.getItem(`medmate_alert_preferences_${patient.id}`) || "{}"),
+    }))
+  );
   const [activePatientId, setActivePatientId] = useState("demo-pat-1");
 
   // Clinical / adherence state
@@ -47,6 +52,9 @@ export function AppProvider({ children }) {
   const [doseLogs, setDoseLogs] = useState(() => buildDemoDoseLogs());
   const [symptoms, setSymptoms] = useState(DEMO_SYMPTOMS);
   const [notifications, setNotifications] = useState(DEMO_NOTIFICATIONS);
+  const [appointments, setAppointments] = useState(() =>
+    JSON.parse(localStorage.getItem("medmate_appointments") || "[]")
+  );
   const [auditLogs, setAuditLogs] = useState([
     { id: "aud-1", action: "session.ready", detail: "Demo dataset initialized", created: new Date().toISOString() },
   ]);
@@ -119,6 +127,52 @@ export function AppProvider({ children }) {
     cacheOfflineSnapshot("medmate_snapshot", { medicines, doseLogs, activePatientId });
   }, [medicines, doseLogs, activePatientId]);
 
+  useEffect(() => {
+    if (mode === "demo") {
+      localStorage.setItem("medmate_appointments", JSON.stringify(appointments));
+    } else {
+      localStorage.removeItem("medmate_appointments");
+    }
+  }, [appointments, mode]);
+
+  useEffect(() => {
+    if (mode === "pocketbase") return undefined;
+    const checkAppointmentReminders = () => {
+      const now = Date.now();
+      const due = appointments.filter((appointment) => {
+        const startsAt = new Date(appointment.starts_at).getTime();
+        return !appointment.reminder_sent && startsAt > now && startsAt <= now + 86400000;
+      });
+      if (due.length === 0) return;
+
+      const dueIds = new Set(due.map((appointment) => appointment.id));
+      setAppointments((prev) =>
+        prev.map((appointment) =>
+          dueIds.has(appointment.id) ? { ...appointment, reminder_sent: true } : appointment
+        )
+      );
+      setNotifications((prev) => [
+        ...due
+          .filter((appointment) => !prev.some((notification) => notification.id === `appointment-${appointment.id}`))
+          .map((appointment) => ({
+            id: `appointment-${appointment.id}`,
+            patient: appointment.patient,
+            type: "dose_reminder",
+            title: `Upcoming appointment: ${appointment.title}`,
+            body: `Appointment scheduled for ${new Date(appointment.starts_at).toLocaleString()}.`,
+            created: new Date().toISOString(),
+            status: "sent",
+            escalation: "In-app reminder",
+          })),
+        ...prev,
+      ]);
+    };
+
+    checkAppointmentReminders();
+    const intervalId = window.setInterval(checkAppointmentReminders, 60000);
+    return () => window.clearInterval(intervalId);
+  }, [appointments, mode]);
+
   // Load cached offline snapshot on startup if offline
   useEffect(() => {
     if (!isOnline) {
@@ -145,6 +199,7 @@ export function AppProvider({ children }) {
     setMode("demo");
     localStorage.setItem("medmate_mode", "demo");
     localStorage.setItem("medmate_demo_user", JSON.stringify(demoUser));
+    setAppointments(JSON.parse(localStorage.getItem("medmate_appointments") || "[]"));
     setUser(demoUser);
     setActivePatientId("demo-pat-1");
     showToast(`Signed in as ${demoUser.name} (${demoUser.role})`, "teal");
@@ -191,16 +246,36 @@ export function AppProvider({ children }) {
       if (pats.length > 0) {
         setPatients(pats);
         setActivePatientId(pats[0].id);
-        const [meds, logs, syms, notifs] = await Promise.all([
+        const [meds, logs, syms, notifs, patientAppointments, refills] = await Promise.all([
           pb.collection("medicines").getFullList({ filter: `patient = "${pats[0].id}"` }),
           pb.collection("dose_logs").getFullList({ filter: `patient = "${pats[0].id}"`, sort: "-scheduled_for" }),
           pb.collection("symptoms").getFullList({ filter: `patient = "${pats[0].id}"`, sort: "-occurred_at" }),
           pb.collection("notifications").getFullList({ sort: "-created" }),
+          pb.collection("appointments").getFullList({ filter: `patient = "${pats[0].id}"`, sort: "starts_at" }),
+          pb.collection("refills").getFullList({ filter: `patient = "${pats[0].id}"` }),
         ]);
-        setMedicines(meds);
+        setMedicines(
+          meds.map((medicine) => {
+            const refill = refills.find((record) => record.medicine === medicine.id);
+            return {
+              ...medicine,
+              times:
+                medicine.times ||
+                generateScheduleFromFrequency(medicine.frequency_label).times.map((time) => ({
+                  time_of_day: time.time,
+                  slot_label: time.slot,
+                })),
+              stock: refill?.current_count ?? medicine.stock,
+              low_stock_threshold: refill?.low_stock_threshold ?? 7,
+              expiry_date: refill?.expiry_date || medicine.expiry_date,
+              refill_id: refill?.id,
+            };
+          })
+        );
         setDoseLogs(logs);
         setSymptoms(syms);
         setNotifications(notifs);
+        setAppointments(patientAppointments);
       }
     } catch (err) {
       console.warn("PocketBase hydration fallback:", err);
@@ -253,6 +328,11 @@ export function AppProvider({ children }) {
   const patientDoseLogs = useMemo(
     () => doseLogs.filter((d) => d.patient === activePatient?.id),
     [doseLogs, activePatient]
+  );
+
+  const patientAppointments = useMemo(
+    () => appointments.filter((appointment) => appointment.patient === activePatient?.id),
+    [appointments, activePatient]
   );
 
   const patientInteractions = useMemo(
@@ -353,7 +433,7 @@ export function AppProvider({ children }) {
       is_active: true,
       times: times.map((t, i) => ({ id: `sch-${Date.now()}-${i}`, time_of_day: t.time, slot_label: t.slot })),
       stock: Number(medInput.stock ?? 30),
-      low_stock_threshold: 7,
+      low_stock_threshold: Number(medInput.low_stock_threshold ?? 7),
       expiry_date: medInput.expiry_date || new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10),
       interaction_warnings: warnings,
     };
@@ -421,7 +501,32 @@ export function AppProvider({ children }) {
             is_active: true,
           });
         }
-      } catch {}
+        const refill = await pb.collection("refills").create({
+          patient: pid,
+          medicine: createdMed.id,
+          current_count: newMed.stock,
+          units_per_dose: 1,
+          low_stock_threshold: newMed.low_stock_threshold,
+          expiry_date: newMed.expiry_date,
+          low_stock_alert_sent: false,
+          expiry_alert_sent: false,
+        });
+        setMedicines((prev) =>
+          prev.map((medicine) =>
+            medicine.id === newMed.id
+              ? { ...medicine, id: createdMed.id, refill_id: refill.id }
+              : medicine
+          )
+        );
+        setDoseLogs((prev) =>
+          prev.map((log) =>
+            log.medicine === newMed.id ? { ...log, medicine: createdMed.id } : log
+          )
+        );
+      } catch (error) {
+        console.error("PocketBase medicine sync failed", error);
+        showToast("Medicine was added locally, but cloud stock syncing did not complete.", "amber");
+      }
     }
 
     return { newMed, warnings };
@@ -434,12 +539,145 @@ export function AppProvider({ children }) {
     showToast("Medicine removed from schedule.", "slate");
   };
 
-  const refillMedicineStock = (medId, addUnits = 30) => {
+  const refillMedicineStock = async (medId, addUnits = 30) => {
+    const medicine = medicines.find((item) => item.id === medId);
+    if (!medicine || !Number.isFinite(addUnits) || addUnits <= 0) {
+      showToast("Enter a valid refill amount.", "amber");
+      return;
+    }
+
+    const nextStock = (medicine.stock || 0) + addUnits;
+    if (mode === "pocketbase" && pb.authStore.isValid) {
+      if (!medicine.refill_id) {
+        showToast("Refill tracking is not available for this medicine yet.", "amber");
+        return;
+      }
+      try {
+        await pb.collection("refills").update(medicine.refill_id, {
+          current_count: nextStock,
+          low_stock_alert_sent: false,
+          last_refilled_at: new Date().toISOString(),
+        });
+      } catch {
+        showToast("Could not update refill stock. Please retry.", "amber");
+        return;
+      }
+    }
+
     setMedicines((prev) =>
-      prev.map((m) => (m.id === medId ? { ...m, stock: (m.stock || 0) + addUnits } : m))
+      prev.map((m) => (m.id === medId ? { ...m, stock: nextStock } : m))
     );
     appendAudit("refill.updated", `Added ${addUnits} units to ${medId}`);
     showToast(`Added ${addUnits} units to refill stock.`, "teal");
+  };
+
+  const saveAppointment = async ({ id, title, starts_at, notes = "" }) => {
+    const startsAt = new Date(starts_at);
+    if (
+      !activePatient ||
+      !title.trim() ||
+      Number.isNaN(startsAt.getTime()) ||
+      startsAt.getTime() <= Date.now()
+    ) {
+      showToast("Enter an appointment name and a future date and time.", "amber");
+      return false;
+    }
+
+    const payload = {
+      patient: activePatient.id,
+      title: title.trim(),
+      starts_at: startsAt.toISOString(),
+      notes: notes.trim(),
+      reminder_sent: false,
+    };
+
+    if (mode === "pocketbase" && pb.authStore.isValid) {
+      try {
+        const record = id && !id.startsWith("local-")
+          ? await pb.collection("appointments").update(id, payload)
+          : await pb.collection("appointments").create({
+              ...payload,
+              created_by: pb.authStore.record.id,
+            });
+        setAppointments((prev) => [
+          record,
+          ...prev.filter((appointment) => appointment.id !== id && appointment.id !== record.id),
+        ]);
+      } catch {
+        showToast("Could not save this appointment to PocketBase. Please retry.", "amber");
+        return false;
+      }
+    } else {
+      const appointment = {
+        ...payload,
+        id: id || `local-${Date.now()}`,
+        reminder_sent: false,
+      };
+      setAppointments((prev) => [
+        appointment,
+        ...prev.filter((existing) => existing.id !== appointment.id),
+      ]);
+    }
+
+    appendAudit(id ? "appointment.updated" : "appointment.created", title.trim());
+    showToast("Appointment saved. An in-app reminder will appear within 24 hours.", "teal");
+    return true;
+  };
+
+  const deleteAppointment = async (appointmentId) => {
+    if (mode === "pocketbase" && pb.authStore.isValid && !appointmentId.startsWith("local-")) {
+      try {
+        await pb.collection("appointments").delete(appointmentId);
+      } catch {
+        showToast("Could not delete this appointment. Please retry.", "amber");
+        return false;
+      }
+    }
+    setAppointments((prev) => prev.filter((appointment) => appointment.id !== appointmentId));
+    appendAudit("appointment.deleted", appointmentId);
+    showToast("Appointment removed.", "slate");
+    return true;
+  };
+
+  const updateNotificationPreferences = async (updates) => {
+    if (!activePatient) return false;
+    if (activePatient.user && user?.id !== activePatient.user) {
+      showToast("Only the patient can change caregiver alert preferences.", "amber");
+      return false;
+    }
+
+    const preferences = {
+      caregiver_alerts_enabled: activePatient.caregiver_alerts_enabled ?? false,
+      quiet_hours_start: activePatient.quiet_hours_start || "",
+      quiet_hours_end: activePatient.quiet_hours_end || "",
+      ...updates,
+    };
+
+    if (mode === "pocketbase" && pb.authStore.isValid) {
+      try {
+        const updatedPatient = await pb.collection("patients").update(activePatient.id, preferences);
+        setPatients((prev) =>
+          prev.map((patient) => (patient.id === activePatient.id ? updatedPatient : patient))
+        );
+      } catch {
+        showToast("Could not save notification preferences. Please retry.", "amber");
+        return false;
+      }
+    } else {
+      setPatients((prev) =>
+        prev.map((patient) =>
+          patient.id === activePatient.id ? { ...patient, ...preferences } : patient
+        )
+      );
+      localStorage.setItem(
+        `medmate_alert_preferences_${activePatient.id}`,
+        JSON.stringify(preferences)
+      );
+    }
+
+    appendAudit("notifications.preferences_updated", activePatient.id);
+    showToast("Caregiver alert preferences saved.", "teal");
+    return true;
   };
 
   const addSymptom = (entry) => {
@@ -548,7 +786,13 @@ export function AppProvider({ children }) {
       patient: activePatient,
       medicines: patientMedicines,
       dose_logs: patientDoseLogs,
+      appointments: patientAppointments,
       symptoms: symptoms.filter((s) => s.patient === activePatient?.id),
+      notification_preferences: {
+        caregiver_alerts_enabled: Boolean(activePatient?.caregiver_alerts_enabled),
+        quiet_hours_start: activePatient?.quiet_hours_start || "",
+        quiet_hours_end: activePatient?.quiet_hours_end || "",
+      },
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -565,8 +809,17 @@ export function AppProvider({ children }) {
     localStorage.clear();
     setMedicines([]);
     setDoseLogs([]);
+    setAppointments([]);
     setSymptoms([]);
     setNotifications([]);
+    setPatients(
+      DEMO_PATIENTS.map((patient) => ({
+        ...patient,
+        caregiver_alerts_enabled: false,
+        quiet_hours_start: "",
+        quiet_hours_end: "",
+      }))
+    );
     setUser(null);
     showToast("All local session data cleared.", "slate");
   };
@@ -584,6 +837,7 @@ export function AppProvider({ children }) {
         medicines: patientMedicines,
         allMedicines: medicines,
         doseLogs: patientDoseLogs,
+        appointments: patientAppointments,
         symptoms: symptoms.filter((s) => s.patient === activePatient?.id),
         notifications,
         auditLogs,
@@ -612,6 +866,9 @@ export function AppProvider({ children }) {
         addMedicineWithSchedules,
         deleteMedicine,
         refillMedicineStock,
+        saveAppointment,
+        deleteAppointment,
+        updateNotificationPreferences,
         addSymptom,
         triggerEmergencySos,
         simulateMissedDoseEscalation,

@@ -2,7 +2,7 @@
 
 /**
  * MedMate PocketBase Schema Migration (PocketBase v0.25+)
- * Creates all 13 collections, RBAC API rules, and relational indexes.
+ * Creates core collections, RBAC API rules, and relational indexes.
  */
 migrate((app) => {
   // ---------------------------------------------------------------------------

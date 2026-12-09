@@ -7,6 +7,7 @@ import {
   FileText,
   Loader2,
   Plus,
+  RotateCw,
   ShieldAlert,
   Sliders,
   Sparkles,
@@ -18,7 +19,7 @@ import { checkInteractionsAgainstList } from "../lib/interactions";
 import {
   COMMON_DRUGS_LEXICON,
   parsePrescriptionText,
-  parseWithOptionalLlmFallback,
+  selectBestPrescriptionOcrResult,
 } from "../lib/ocr/parser";
 import { preprocessPrescriptionImage } from "../lib/ocr/preprocess";
 import { runPrescriptionOcr } from "../lib/ocr/tesseract";
@@ -31,6 +32,7 @@ export default function ScanRxPage() {
   const [processedUrl, setProcessedUrl] = useState("");
   const [contrast, setContrast] = useState(1.45);
   const [binarize, setBinarize] = useState(false);
+  const [rotation, setRotation] = useState(0);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [scanning, setScanning] = useState(false);
   const [rawText, setRawText] = useState("");
@@ -39,6 +41,7 @@ export default function ScanRxPage() {
   const [cameraActive, setCameraActive] = useState(false);
   const cameraStream = useRef(null);
   const cameraVideo = useRef(null);
+  const scanRequestId = useRef(0);
 
   useEffect(() => {
     if (!cameraActive || !cameraVideo.current || !cameraStream.current) return;
@@ -112,42 +115,64 @@ export default function ScanRxPage() {
     if (!file) return;
     stopCamera();
     const url = URL.createObjectURL(file);
+    setRotation(0);
     setOriginalUrl(url);
-    await runPreprocessAndOcr(url, contrast, binarize);
+    await runPreprocessAndOcr(url, contrast, binarize, 0);
   };
 
-  const runPreprocessAndOcr = async (srcUrl, contrastVal, useThreshold) => {
+  const runPreprocessAndOcr = async (srcUrl, contrastVal, useThreshold, rotationDegrees = rotation) => {
+    const requestId = ++scanRequestId.current;
+    const updateProgress = (progress) => {
+      if (scanRequestId.current === requestId) setOcrProgress(progress);
+    };
+
     setScanning(true);
     setOcrProgress(5);
+    setProcessedUrl("");
+    setRawText("");
+    setParsedRows([]);
+    setVerifiedChecked(false);
+
     try {
       // Pass 1: Upscaled grayscale + contrast stretch + sharpen (or manual Otsu if toggled)
       const pre1 = await preprocessPrescriptionImage(srcUrl, {
         contrast: contrastVal,
         threshold: useThreshold ? "auto" : 0,
+        rotation: rotationDegrees,
       });
-      setProcessedUrl(pre1);
-      const ocr1 = await runPrescriptionOcr(pre1, setOcrProgress);
-      let bestText = ocr1.text;
-      let bestParsed = parsePrescriptionText(bestText);
+      if (scanRequestId.current !== requestId) return;
+      const ocr1 = await runPrescriptionOcr(pre1, (progress) =>
+        updateProgress(Math.round(progress * 0.45))
+      );
+      if (scanRequestId.current !== requestId) return;
+      const recognitions = [{ ...ocr1, imageUrl: pre1 }];
+      let bestResult = selectBestPrescriptionOcrResult(recognitions);
 
-      // Smart Pass 2: If few/no medicines found and binarization wasn't tried yet, try Otsu B&W
-      if (!useThreshold && (bestParsed.length === 0 || ocr1.confidence < 60)) {
-        setOcrProgress(20);
+      if (
+        !useThreshold &&
+        (!bestResult.parsed.some((row) => row.lexicon_match_quality === "exact") ||
+          bestResult.confidence < 75)
+      ) {
+        updateProgress(45);
         const pre2 = await preprocessPrescriptionImage(srcUrl, {
           contrast: Math.max(contrastVal, 1.55),
           threshold: "auto",
+          rotation: rotationDegrees,
         });
-        const ocr2 = await runPrescriptionOcr(pre2, setOcrProgress);
-        const parsed2 = parsePrescriptionText(ocr2.text);
-        if (parsed2.length > bestParsed.length || (parsed2.length === bestParsed.length && ocr2.confidence > ocr1.confidence)) {
-          bestText = ocr2.text;
-          bestParsed = parsed2;
-          setProcessedUrl(pre2);
-        }
+        if (scanRequestId.current !== requestId) return;
+        const ocr2 = await runPrescriptionOcr(pre2, (progress) =>
+          updateProgress(45 + Math.round(progress * 0.5))
+        );
+        if (scanRequestId.current !== requestId) return;
+        recognitions.push({ ...ocr2, imageUrl: pre2 });
+        bestResult = selectBestPrescriptionOcrResult(recognitions);
       }
 
-      setRawText(bestText);
-      const enhanced = await parseWithOptionalLlmFallback(bestText, bestParsed);
+      setProcessedUrl(bestResult.imageUrl || pre1);
+      updateProgress(100);
+      setRawText(bestResult.text);
+      const enhanced = bestResult.parsed;
+      if (scanRequestId.current !== requestId) return;
       setParsedRows(enhanced);
       setVerifiedChecked(false);
 
@@ -160,13 +185,17 @@ export default function ScanRxPage() {
         showToast(`Detected ${enhanced.length} medicine(s). Please verify names & doses below.`, "teal");
       }
     } catch {
-      showToast("OCR failed — you can type/paste prescription text or load a sample prescription.", "amber");
+      if (scanRequestId.current === requestId) {
+        showToast("Could not read this photo. Try a sharper, well-lit image or type/paste the prescription text.", "amber");
+      }
     } finally {
-      setScanning(false);
+      if (scanRequestId.current === requestId) setScanning(false);
     }
   };
 
   const loadSampleRx = (type) => {
+    scanRequestId.current += 1;
+    setScanning(false);
     const sample = SAMPLE_PRESCRIPTION_TEXTS[type];
     setRawText(sample);
     const parsed = parsePrescriptionText(sample);
@@ -176,6 +205,8 @@ export default function ScanRxPage() {
   };
 
   const handleReparseRawText = () => {
+    scanRequestId.current += 1;
+    setScanning(false);
     const parsed = parsePrescriptionText(rawText);
     setParsedRows(parsed);
     setVerifiedChecked(false);
@@ -273,6 +304,10 @@ export default function ScanRxPage() {
             <p className="text-sm text-slate-500">
               Supports JPG, PNG, WEBP. Automatically upscales small photos and repairs common OCR tablet name typos.
             </p>
+            <p className="text-xs text-amber-700 dark:text-amber-300 mt-2">
+              For clearer readings, include the full page, keep it flat and in focus, and avoid shadows or glare.
+              Always verify every medicine and dose against the prescription.
+            </p>
           </div>
 
           <div className="flex flex-wrap justify-center gap-3">
@@ -328,14 +363,28 @@ export default function ScanRxPage() {
                 <span className="flex items-center gap-1.5">
                   <Sliders className="w-4 h-4" /> Contrast: {contrast.toFixed(2)}x
                 </span>
-                <label className="flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={binarize}
-                    onChange={(e) => setBinarize(e.target.checked)}
-                  />
-                  Force Otsu B&amp;W
-                </label>
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={binarize}
+                      onChange={(e) => setBinarize(e.target.checked)}
+                    />
+                    Force Otsu B&amp;W
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextRotation = (rotation + 90) % 360;
+                      setRotation(nextRotation);
+                      runPreprocessAndOcr(originalUrl, contrast, binarize, nextRotation);
+                    }}
+                    className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-300"
+                  >
+                    <RotateCw className="w-4 h-4" />
+                    Rotate ({rotation}°)
+                  </button>
+                </div>
               </div>
               <input
                 type="range"
@@ -352,13 +401,30 @@ export default function ScanRxPage() {
               >
                 Re-run Preprocessing &amp; OCR
               </button>
-              {processedUrl && (
-                <img
-                  src={processedUrl}
-                  alt="Preprocessed prescription preview"
-                  className="max-h-52 mx-auto rounded-xl border border-slate-200"
-                />
-              )}
+              <div className="grid sm:grid-cols-2 gap-3">
+                <figure className="space-y-1">
+                  <figcaption className="text-xs font-bold text-slate-500">Original photo</figcaption>
+                  <img
+                    src={originalUrl}
+                    alt="Original prescription photo"
+                    className="w-full max-h-64 object-contain rounded-xl border border-slate-200 bg-slate-100 dark:bg-slate-800"
+                  />
+                </figure>
+                <figure className="space-y-1">
+                  <figcaption className="text-xs font-bold text-slate-500">OCR-preprocessed view</figcaption>
+                  {processedUrl ? (
+                    <img
+                      src={processedUrl}
+                      alt="Preprocessed prescription photo used for OCR"
+                      className="w-full max-h-64 object-contain rounded-xl border border-slate-200 bg-slate-100 dark:bg-slate-800"
+                    />
+                  ) : (
+                    <div className="min-h-32 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-xs text-slate-500">
+                      Preprocessing image…
+                    </div>
+                  )}
+                </figure>
+              </div>
             </div>
           )}
 
@@ -444,13 +510,17 @@ export default function ScanRxPage() {
                     </span>
                     <span
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold ${
-                        row.lexicon_matched
+                        row.lexicon_match_quality === "exact"
                           ? "bg-emerald-100 text-emerald-800"
                           : "bg-amber-100 text-amber-800"
                       }`}
                     >
                       <Sparkles className="w-3 h-3" />
-                      {row.lexicon_matched ? "Recognized Tablet Name" : "Review Spelling"}
+                      {row.lexicon_match_quality === "exact"
+                        ? "Name match — verify"
+                        : row.lexicon_match_quality === "fuzzy"
+                          ? "Possible name match — verify"
+                          : "Review spelling"}
                     </span>
                   </div>
 

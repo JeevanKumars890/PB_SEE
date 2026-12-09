@@ -295,6 +295,7 @@ export function parsePrescriptionText(rawText) {
       plain_explanation: getPlainExplanation(namePart),
       confidence: Math.min(0.99, Number(confidence.toFixed(2))),
       lexicon_matched: Boolean(lexiconHit),
+      lexicon_match_quality: lexiconHit?.quality || null,
       raw_line: line,
       confirmed: true,
     });
@@ -303,29 +304,24 @@ export function parsePrescriptionText(rawText) {
   return candidates;
 }
 
-/**
- * Optional LLM-assisted cleanup adapter (invoked only if VITE_LLM_OCR_ENDPOINT is configured).
- */
-export async function parseWithOptionalLlmFallback(rawText, fallbackCandidates) {
-  const endpoint = import.meta.env?.VITE_LLM_OCR_ENDPOINT;
-  if (!endpoint) return fallbackCandidates;
-  try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rawText }),
-    });
-    if (!res.ok) return fallbackCandidates;
-    const data = await res.json();
-    if (Array.isArray(data?.medicines) && data.medicines.length > 0) {
-      return data.medicines.map((m, idx) => ({
-        ...m,
-        id: `llm-${idx + 1}`,
-        times: generateScheduleFromFrequency(m.frequency_label).times,
-        plain_explanation: m.plain_explanation || getPlainExplanation(m.name),
-        confirmed: true,
-      }));
-    }
-  } catch (_) {}
-  return fallbackCandidates;
+export function selectBestPrescriptionOcrResult(recognitions) {
+  const candidates = recognitions.flatMap((recognition) => {
+    const passes = recognition.candidates?.length ? recognition.candidates : [recognition];
+    return passes.map((pass) => ({
+      ...pass,
+      imageUrl: recognition.imageUrl,
+      parsed: parsePrescriptionText(pass.text),
+    }));
+  });
+
+  return candidates.reduce((best, candidate) => {
+    const score =
+      candidate.parsed.reduce((total, row) => {
+        if (row.lexicon_match_quality === "exact") return total + 100;
+        if (row.lexicon_match_quality === "fuzzy") return total + 40;
+        return total + 5;
+      }, 0) +
+      (Number(candidate.confidence) || 0) * 0.1;
+    return !best || score > best.score ? { ...candidate, score } : best;
+  }, null) || { text: "", confidence: 0, parsed: [] };
 }

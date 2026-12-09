@@ -9,9 +9,10 @@ Elderly patients managing multiple prescriptions (polypharmacy) frequently miss 
 
 **MedMate** solves this with:
 - **Elderly-First PWA UI**: Large touch targets, adjustable text scaling (100%–145%), high-contrast & dark themes, pill appearance visual IDs, and **Web Speech API** voice reminders + voice commands (*"I took my tablet"*).
-- **Human-in-the-Loop Prescription OCR**: Client-side image preprocessing (grayscale, contrast stretching, optional binarization) + **Tesseract.js** OCR + Indian/US prescription regex/NLP parser with **mandatory manual confirmation** before saving.
+- **Human-in-the-Loop Prescription OCR**: Client-side image preprocessing and multiple Tesseract page-layout passes, with a second binarized pass for uncertain scans. Side-by-side image review and mandatory manual confirmation help prevent OCR errors from being saved unnoticed.
 - **40-Pair Drug Interaction Screening**: Instant severity badges (`mild` / `moderate` / `severe`) when adding medicines, plus a standalone checker and optional openFDA label lookup.
-- **Automated Missed-Dose Escalation (`pb_hooks` Cron)**: PocketBase runs a 1-minute cron engine that generates daily dose logs, triggers escalating reminders, detects overdue doses past a 30-minute grace period, and alerts caregivers via In-App Realtime SSE, Web Push, Email, or Twilio SMS.
+- **Automated Reminders (`pb_hooks` Cron)**: PocketBase generates daily dose logs, detects overdue doses, checks medicine expiry, and reminds patients and linked caregivers about appointments. External caregiver alerts require patient opt-in and respect configured quiet hours; in-app alerts remain available.
+- **Refill & Portability Tools**: Stock estimates show approximate days remaining, low-stock thresholds can be configured, and patients can share or download a current medication-list PDF.
 - **One-Click Demo Mode**: Evaluators/recruiters can explore the full Patient, Caregiver, and Doctor workflows immediately with strictly fictional sample profiles.
 
 ---
@@ -33,7 +34,7 @@ flowchart TB
     subgraph Backend["PocketBase Single-Binary Backend"]
         API["REST + Realtime SSE + RBAC API Rules"]
         HOOKS["pb_hooks (1-Min Cron, Interaction Hook, Audit Log)"]
-        DB[("SQLite (13 Collections + 40 Interactions)")]
+        DB[("SQLite (14 Collections + 40 Interactions)")]
         FILES["Protected File Storage (Prescriptions & Pill Photos)"]
         API --> DB
         API --> FILES
@@ -75,7 +76,7 @@ npm run dev:frontend  # Starts Vite PWA on http://localhost:5173
 - `caregivers_links` (linked via 8-char invite code or QR via `POST /api/medmate/link-patient`)
 - `prescriptions` (`protected: true` file field + optional WebCrypto AES-GCM encryption flag)
 - `medicines`, `schedules`, `dose_logs` (unique `(schedule, local_date)` index)
-- `interactions` (40 seeded drug-drug pairs), `notifications`, `symptoms`, `refills`, `audit_logs` (write-locked to `pb_hooks`), `push_subscriptions`.
+- `appointments`, `interactions` (40 seeded drug-drug pairs), `notifications`, `symptoms`, `refills`, `audit_logs` (write-locked to `pb_hooks`), `push_subscriptions`.
 
 ---
 
@@ -90,6 +91,8 @@ Tested edge cases include:
 - Brand-to-generic normalization (`Ecosprin` → `aspirin`, `Glycomet` → `metformin`)
 - Severe/moderate/mild interaction detection & mandatory doctor/pharmacist advice
 - Voice command parsing (`taken`, `snooze`, `skip`, `sos`)
+- OCR pass ranking prefers recognized medicine names over high-confidence non-prescription text
+- Dose reminders preserve medicine names and dose values when spoken in English, Hindi, Kannada, or Tamil
 - Blurry/low-contrast images via interactive contrast slider & binarization toggle in `Scan Rx`
 
 ---

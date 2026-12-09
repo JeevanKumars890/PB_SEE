@@ -1,12 +1,29 @@
 import React, { useState } from "react";
-import { AlertTriangle, PackagePlus, Plus, ShieldAlert, Trash2, Utensils } from "lucide-react";
+import {
+  AlertTriangle,
+  Download,
+  PackagePlus,
+  Plus,
+  ShieldAlert,
+  Trash2,
+  Utensils,
+} from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 import PillAvatar from "../components/PillAvatar";
 import { checkInteractionsAgainstList } from "../lib/interactions";
+import { exportMedicationListPdf } from "../lib/medicationListPdf";
 
 export default function MedicinesPage() {
-  const { medicines, addMedicineWithSchedules, deleteMedicine, refillMedicineStock } = useApp();
+  const {
+    activePatient,
+    medicines,
+    addMedicineWithSchedules,
+    deleteMedicine,
+    refillMedicineStock,
+    showToast,
+  } = useApp();
   const [showAdd, setShowAdd] = useState(false);
+  const [refillAmount, setRefillAmount] = useState(30);
   const [form, setForm] = useState({
     name: "",
     dosage: "500 mg",
@@ -17,6 +34,7 @@ export default function MedicinesPage() {
     pill_color: "#f8fafc",
     pill_shape: "round",
     stock: 30,
+    low_stock_threshold: 7,
     expiry_date: "2027-06-01",
   });
 
@@ -30,6 +48,17 @@ export default function MedicinesPage() {
     setShowAdd(false);
   };
 
+  const handleExportMedicationList = async () => {
+    try {
+      const result = await exportMedicationListPdf({ patient: activePatient, medicines });
+      showToast(result === "shared" ? "Medication list shared." : "Medication list PDF downloaded.", "teal");
+    } catch (error) {
+      if (error?.name !== "AbortError") {
+        showToast("Could not export the medication list. Please try again.", "amber");
+      }
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -39,13 +68,32 @@ export default function MedicinesPage() {
             Visual pill identification, food timing rules, refill stock counts, and expiry alerts.
           </p>
         </div>
-        <button
-          onClick={() => setShowAdd(!showAdd)}
-          className="btn-elder bg-teal-600 hover:bg-teal-700 text-white"
-        >
-          <Plus className="w-5 h-5" />
-          Add Medicine Manually
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <label className="flex items-center gap-2 text-sm font-bold">
+            Refill units
+            <input
+              type="number"
+              min="1"
+              value={refillAmount}
+              onChange={(event) => setRefillAmount(Number(event.target.value))}
+              className="w-20 px-2 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent"
+            />
+          </label>
+          <button
+            onClick={handleExportMedicationList}
+            className="btn-elder border border-teal-600 text-teal-700 dark:text-teal-300"
+          >
+            <Download className="w-5 h-5" />
+            Share / Download List
+          </button>
+          <button
+            onClick={() => setShowAdd(!showAdd)}
+            className="btn-elder bg-teal-600 hover:bg-teal-700 text-white"
+          >
+            <Plus className="w-5 h-5" />
+            Add Medicine Manually
+          </button>
+        </div>
       </div>
 
       {showAdd && (
@@ -107,6 +155,15 @@ export default function MedicinesPage() {
               className="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent"
             />
             <input
+              type="number"
+              min="1"
+              value={form.low_stock_threshold}
+              onChange={(e) => setForm({ ...form, low_stock_threshold: Number(e.target.value) })}
+              aria-label="Low stock alert threshold"
+              placeholder="Low stock alert at"
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent"
+            />
+            <input
               type="date"
               value={form.expiry_date}
               onChange={(e) => setForm({ ...form, expiry_date: e.target.value })}
@@ -145,6 +202,9 @@ export default function MedicinesPage() {
       <div className="grid md:grid-cols-2 gap-4">
         {medicines.map((med) => {
           const lowStock = (med.stock ?? 99) <= (med.low_stock_threshold ?? 7);
+          const dailyDoses = Math.max(1, med.times?.length || 1);
+          const daysSupply =
+            typeof med.stock === "number" ? Math.floor(med.stock / dailyDoses) : null;
           const daysToExpiry = med.expiry_date
             ? Math.ceil((new Date(med.expiry_date) - new Date()) / 86400000)
             : 999;
@@ -200,8 +260,14 @@ export default function MedicinesPage() {
                         : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
                     }`}
                   >
-                    Stock: {med.stock ?? 30} left {lowStock && "(Low!)"}
+                    {typeof med.stock === "number" ? `Stock: ${med.stock} left` : "Stock not tracked"}{" "}
+                    {lowStock && typeof med.stock === "number" && "(Low!)"}
                   </span>
+                  {daysSupply !== null && (
+                    <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950 text-sky-800 dark:text-sky-200">
+                      About {daysSupply} day{daysSupply === 1 ? "" : "s"} left
+                    </span>
+                  )}
                   {med.expiry_date && (
                     <span
                       className={`px-2.5 py-1 rounded-full ${
@@ -217,10 +283,11 @@ export default function MedicinesPage() {
                 </div>
 
                 <button
-                  onClick={() => refillMedicineStock(med.id, 30)}
+                  onClick={() => refillMedicineStock(med.id, refillAmount)}
+                  disabled={!Number.isFinite(refillAmount) || refillAmount <= 0}
                   className="px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 text-xs font-bold inline-flex items-center gap-1.5"
                 >
-                  <PackagePlus className="w-4 h-4" /> +30 Refill
+                  <PackagePlus className="w-4 h-4" /> +{refillAmount} Refill
                 </button>
               </div>
             </div>

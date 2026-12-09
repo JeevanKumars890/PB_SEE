@@ -1,15 +1,33 @@
 import React, { useMemo, useState } from "react";
-import { Calendar as CalendarIcon, CheckCircle2, Clock, SkipForward, XCircle } from "lucide-react";
+import {
+  Calendar as CalendarIcon,
+  CheckCircle2,
+  Clock,
+  Plus,
+  SkipForward,
+  Trash2,
+  XCircle,
+} from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 
+function getLocalDateTimeValue(date) {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return localDate.toISOString().slice(0, 16);
+}
+
 export default function CalendarPage() {
-  const { doseLogs } = useApp();
+  const { doseLogs, appointments, saveAppointment, deleteAppointment } = useApp();
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
+  const [historyDays, setHistoryDays] = useState(14);
+  const [appointmentDraft, setAppointmentDraft] = useState({ title: "", starts_at: "", notes: "" });
+  const upcomingAppointments = appointments
+    .filter((appointment) => new Date(appointment.starts_at).getTime() >= Date.now())
+    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
 
   const days = useMemo(() => {
     const arr = [];
     const today = new Date();
-    for (let i = 13; i >= 0; i--) {
+    for (let i = historyDays - 1; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(d.getDate() - i);
       const ymd = d.toISOString().slice(0, 10);
@@ -37,7 +55,7 @@ export default function CalendarPage() {
       });
     }
     return arr;
-  }, [doseLogs]);
+  }, [doseLogs, historyDays]);
 
   const selectedLogs = doseLogs
     .filter((l) => l.local_date === selectedDate)
@@ -51,25 +69,116 @@ export default function CalendarPage() {
     empty: "bg-slate-50 border-slate-200 text-slate-500 dark:bg-slate-900 dark:border-slate-800",
   };
 
+  const handleAppointmentSubmit = async (event) => {
+    event.preventDefault();
+    const saved = await saveAppointment(appointmentDraft);
+    if (saved) setAppointmentDraft({ title: "", starts_at: "", notes: "" });
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl sm:text-3xl font-display font-bold">Dose Log & Calendar History</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            14-day visual adherence log showing taken, missed, and skipped doses.
+            Review adherence history and keep upcoming follow-up appointments in one place.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2 text-xs font-bold">
-          <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">All Taken</span>
-          <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Skipped / Partial</span>
-          <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800">Missed Dose</span>
-          <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-800">Pending</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-bold">
+            History range
+            <select
+              value={historyDays}
+              onChange={(event) => setHistoryDays(Number(event.target.value))}
+              className="ml-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+            >
+              <option value={14}>14 days</option>
+              <option value={30}>30 days</option>
+              <option value={90}>90 days</option>
+            </select>
+          </label>
         </div>
       </div>
 
-      {/* 14-day Grid */}
+      <section className="hc-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-4">
+        <div>
+          <h2 className="text-lg font-display font-bold flex items-center gap-2">
+            <CalendarIcon className="w-5 h-5 text-teal-600" />
+            Follow-up appointments
+          </h2>
+          <p className="text-sm text-slate-500">
+            In-app reminders are created within 24 hours of an appointment.
+          </p>
+        </div>
+
+        <form onSubmit={handleAppointmentSubmit} className="grid sm:grid-cols-2 gap-3">
+          <input
+            value={appointmentDraft.title}
+            onChange={(event) => setAppointmentDraft({ ...appointmentDraft, title: event.target.value })}
+            placeholder="Appointment (e.g. Dr. Rao follow-up)"
+            aria-label="Appointment name"
+            maxLength={160}
+            required
+            className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent"
+          />
+          <input
+            type="datetime-local"
+            value={appointmentDraft.starts_at}
+            onChange={(event) => setAppointmentDraft({ ...appointmentDraft, starts_at: event.target.value })}
+            aria-label="Appointment date and time"
+            min={getLocalDateTimeValue(new Date())}
+            required
+            className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+          />
+          <input
+            value={appointmentDraft.notes}
+            onChange={(event) => setAppointmentDraft({ ...appointmentDraft, notes: event.target.value })}
+            placeholder="Notes (optional)"
+            aria-label="Appointment notes"
+            maxLength={500}
+            className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent"
+          />
+          <button type="submit" className="btn-elder bg-teal-600 text-white">
+            <Plus className="w-4 h-4" /> Save Appointment
+          </button>
+        </form>
+
+        {upcomingAppointments.length > 0 ? (
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {upcomingAppointments.map((appointment) => (
+              <li key={appointment.id} className="py-3 flex items-center justify-between gap-3">
+                <div>
+                  <div className="font-bold">{appointment.title}</div>
+                  <div className="text-sm text-slate-500">
+                    {new Date(appointment.starts_at).toLocaleString()}
+                    {appointment.notes ? ` · ${appointment.notes}` : ""}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => deleteAppointment(appointment.id)}
+                  aria-label={`Delete ${appointment.title}`}
+                  className="p-2 rounded-lg text-rose-600 hover:bg-rose-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate-500">No upcoming appointments saved.</p>
+        )}
+      </section>
+
+      <div className="flex flex-wrap gap-2 text-xs font-bold">
+        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">All Taken</span>
+        <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Skipped / Partial</span>
+        <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800">Missed Dose</span>
+        <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-800">Pending</span>
+      </div>
+
+      {/* Adherence history */}
       <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3">
         {days.map((d) => (
           <button

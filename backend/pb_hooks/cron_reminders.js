@@ -5,6 +5,7 @@
  * 3. Detect missed doses past grace_period_minutes and run escalation chain:
  *    Primary Caregiver -> Secondary Caregiver -> Emergency Contact
  * 4. Check upcoming medicine expiries (14 days)
+ * 5. Remind patients and caregivers about appointments (24 hours ahead)
  */
 
 const { createAndDispatchNotification } = require(__hooks + "/lib_notify.js");
@@ -65,6 +66,7 @@ function runMedMateCronTick(app) {
       log.set("source", "cron");
       app.save(log);
     } catch (_) {}
+
   }
 
   // -------------------------------------------------------------------------
@@ -197,6 +199,51 @@ function runMedMateCronTick(app) {
       app.save(refill);
     }
   } catch (_) {}
+
+  // -------------------------------------------------------------------------
+  // Step 5: Appointment reminders (once, within 24 hours)
+  // -------------------------------------------------------------------------
+  try {
+    const nowIso = now.toISOString();
+    const tomorrowIso = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+    const upcomingAppointments = app.findRecordsByFilter(
+      "appointments",
+      "starts_at >= {:now} && starts_at <= {:cutoff} && reminder_sent = false",
+      "starts_at",
+      100,
+      0,
+      { now: nowIso, cutoff: tomorrowIso }
+    );
+
+    for (const appointment of upcomingAppointments) {
+      const patient = app.findRecordById("patients", appointment.getString("patient"));
+      const recipients = [
+        patient.getString("user"),
+        ...(patient.getStringSlice("authorized_caregivers") || []),
+      ].filter(Boolean);
+      const startsAt = new Date(appointment.getString("starts_at")).toLocaleString("en-US", {
+        timeZone: patient.getString("timezone") || "UTC",
+      });
+
+      for (const userId of new Set(recipients)) {
+        const recipient = app.findRecordById("users", userId);
+        createAndDispatchNotification(app, {
+          patientId: patient.id,
+          recipientUser: recipient,
+          type: "dose_reminder",
+          title: `Upcoming appointment: ${appointment.getString("title")}`,
+          body: `${patient.getString("full_name")} has an appointment at ${startsAt}.`,
+          payload: { appointmentId: appointment.id },
+          preferChannels: ["in_app"],
+        });
+      }
+
+      appointment.set("reminder_sent", true);
+      app.save(appointment);
+    }
+  } catch (err) {
+    app.logger().warn("Appointment reminder error", "error", String(err));
+  }
 }
 
 module.exports = { runMedMateCronTick };

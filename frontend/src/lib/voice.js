@@ -11,6 +11,30 @@ const LANG_MAP = {
   ta: "ta-IN",
 };
 
+const DOSE_SPEECH = {
+  en: {
+    complete: "All of your scheduled medicines for today are completed. Great job!",
+    next: (dose) => `Next medicine: ${dose.medicine_name}, ${dose.dosage}, scheduled at ${dose.time_of_day}.`,
+  },
+  hi: {
+    complete: "आज की सभी निर्धारित दवाइयाँ पूरी हो गई हैं। बहुत अच्छा!",
+    next: (dose) => `अगली दवा: ${dose.medicine_name}, मात्रा ${dose.dosage}, समय ${dose.time_of_day}।`,
+  },
+  kn: {
+    complete: "ಇಂದಿನ ಎಲ್ಲಾ ನಿಗದಿತ ಔಷಧಿಗಳನ್ನು ತೆಗೆದುಕೊಂಡಿದ್ದೀರಿ. ಚೆನ್ನಾಗಿದೆ!",
+    next: (dose) => `ಮುಂದಿನ ಔಷಧಿ: ${dose.medicine_name}, ಪ್ರಮಾಣ ${dose.dosage}, ಸಮಯ ${dose.time_of_day}.`,
+  },
+  ta: {
+    complete: "இன்றைய அனைத்து திட்டமிட்ட மருந்துகளையும் எடுத்துவிட்டீர்கள். நன்று!",
+    next: (dose) => `அடுத்த மருந்து: ${dose.medicine_name}, அளவு ${dose.dosage}, நேரம் ${dose.time_of_day}.`,
+  },
+};
+
+export function buildDoseReminderText(nextDose, language = "en") {
+  const messages = DOSE_SPEECH[language] || DOSE_SPEECH.en;
+  return nextDose ? messages.next(nextDose) : messages.complete;
+}
+
 export function speakReminder(text, lang = "en") {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
   try {

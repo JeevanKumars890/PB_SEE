@@ -14,20 +14,25 @@ export async function preprocessPrescriptionImage(fileOrUrl, options = {}) {
     maxWidth = 2000,
     sharpen = true,
     crop = null, // { xPct, yPct, wPct, hPct } in 0..1
+    rotation = 0,
   } = options;
 
   const img = await loadImage(fileOrUrl);
+  const normalizedRotation = ((Number(rotation) % 360) + 360) % 360;
   const srcX = crop ? Math.round(img.width * crop.xPct) : 0;
   const srcY = crop ? Math.round(img.height * crop.yPct) : 0;
   const srcW = crop ? Math.round(img.width * crop.wPct) : img.width;
   const srcH = crop ? Math.round(img.height * crop.hPct) : img.height;
+  const swapsDimensions = normalizedRotation === 90 || normalizedRotation === 270;
+  const baseW = swapsDimensions ? srcH : srcW;
+  const baseH = swapsDimensions ? srcW : srcH;
 
   let scale = 1;
-  if (srcW < minWidth) scale = Math.min(2.5, minWidth / srcW);
-  else if (srcW > maxWidth) scale = maxWidth / srcW;
+  if (baseW < minWidth) scale = Math.min(2.5, minWidth / baseW);
+  else if (baseW > maxWidth) scale = maxWidth / baseW;
 
-  const targetW = Math.max(1, Math.round(srcW * scale));
-  const targetH = Math.max(1, Math.round(srcH * scale));
+  const targetW = Math.max(1, Math.round(baseW * scale));
+  const targetH = Math.max(1, Math.round(baseH * scale));
 
   const canvas = document.createElement("canvas");
   canvas.width = targetW;
@@ -35,7 +40,19 @@ export async function preprocessPrescriptionImage(fileOrUrl, options = {}) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, targetW, targetH);
+  ctx.translate(targetW / 2, targetH / 2);
+  ctx.rotate((normalizedRotation * Math.PI) / 180);
+  ctx.drawImage(
+    img,
+    srcX,
+    srcY,
+    srcW,
+    srcH,
+    (-srcW * scale) / 2,
+    (-srcH * scale) / 2,
+    srcW * scale,
+    srcH * scale
+  );
 
   const imageData = ctx.getImageData(0, 0, targetW, targetH);
   const data = imageData.data;

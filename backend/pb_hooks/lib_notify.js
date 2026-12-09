@@ -15,8 +15,17 @@ function createAndDispatchNotification(app, opts) {
     preferChannels = ["in_app", "push"],
   } = opts;
 
+  const patient = app.findRecordById("patients", patientId);
+  let externalAlertsAllowed = type === "emergency_sos";
+  if (!externalAlertsAllowed && patient.getBool("caregiver_alerts_enabled")) {
+    try {
+      externalAlertsAllowed = !isWithinQuietHours(patient);
+    } catch (error) {
+      app.logger().warn("External alert suppressed because quiet hours could not be checked", "error", String(error));
+    }
+  }
   const notifCol = app.findCollectionByNameOrId("notifications");
-  const primaryChannel = preferChannels[0] || "in_app";
+  const primaryChannel = externalAlertsAllowed ? preferChannels[0] || "in_app" : "in_app";
 
   const rec = new Record(notifCol);
   rec.set("patient", patientId);
@@ -33,7 +42,7 @@ function createAndDispatchNotification(app, opts) {
 
   // 1. Optional Web Push Webhook relay
   const pushWebhook = $os.getenv("MEDMATE_PUSH_WEBHOOK_URL");
-  if (pushWebhook && preferChannels.includes("push")) {
+  if (externalAlertsAllowed && pushWebhook && preferChannels.includes("push")) {
     try {
       const subs = app.findRecordsByFilter(
         "push_subscriptions",
@@ -66,7 +75,7 @@ function createAndDispatchNotification(app, opts) {
   }
 
   // 2. Optional SMTP Email via PocketBase mailer
-  if ($os.getenv("MEDMATE_ENABLE_EMAIL") === "true" && preferChannels.includes("email")) {
+  if (externalAlertsAllowed && $os.getenv("MEDMATE_ENABLE_EMAIL") === "true" && preferChannels.includes("email")) {
     const email = recipientUser.getString("email");
     if (email) {
       try {
@@ -91,7 +100,7 @@ function createAndDispatchNotification(app, opts) {
   }
 
   // 3. Optional Twilio SMS (behind MEDMATE_ENABLE_SMS=true)
-  if ($os.getenv("MEDMATE_ENABLE_SMS") === "true" && preferChannels.includes("sms")) {
+  if (externalAlertsAllowed && $os.getenv("MEDMATE_ENABLE_SMS") === "true" && preferChannels.includes("sms")) {
     const sid = $os.getenv("TWILIO_ACCOUNT_SID");
     const token = $os.getenv("TWILIO_AUTH_TOKEN");
     const from = $os.getenv("TWILIO_FROM_NUMBER");
@@ -117,6 +126,36 @@ function createAndDispatchNotification(app, opts) {
   }
 
   return rec;
+}
+
+function isWithinQuietHours(patient) {
+  const start = patient.getString("quiet_hours_start");
+  const end = patient.getString("quiet_hours_end");
+  const parseMinutes = (value) => {
+    const match = value.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  };
+  const startMinutes = parseMinutes(start);
+  const endMinutes = parseMinutes(end);
+  if (startMinutes === null || endMinutes === null || startMinutes === endMinutes) return false;
+
+  let localTime;
+  try {
+    localTime = new Date().toLocaleTimeString("en-GB", {
+      timeZone: patient.getString("timezone") || "UTC",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+  } catch (error) {
+    throw new Error(`Invalid patient timezone for notification quiet hours: ${error}`);
+  }
+  const [hours, minutes] = localTime.split(":").map(Number);
+  const nowMinutes = hours * 60 + minutes;
+
+  return startMinutes < endMinutes
+    ? nowMinutes >= startMinutes && nowMinutes < endMinutes
+    : nowMinutes >= startMinutes || nowMinutes < endMinutes;
 }
 
 function writeAuditLog(app, { actorId = "", patientId = "", action, collectionName = "", recordId = "", metadata = {} }) {

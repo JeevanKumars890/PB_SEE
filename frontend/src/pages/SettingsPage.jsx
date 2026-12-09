@@ -14,10 +14,15 @@ export default function SettingsPage() {
     setDarkMode,
     voiceEnabled,
     setVoiceEnabled,
+    activePatient,
+    user,
+    updateNotificationPreferences,
     auditLogs,
     exportPatientJson,
     deleteAllLocalData,
   } = useApp();
+  const canManageAlertPreferences =
+    user?.role === "patient" && (!activePatient?.user || activePatient.user === user.id);
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
@@ -98,6 +103,62 @@ export default function SettingsPage() {
           </label>
         </div>
       </div>
+
+      <section className="hc-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-4">
+        <div>
+          <h2 className="text-lg font-display font-bold">Caregiver Alert Preferences</h2>
+          <p className="text-sm text-slate-500">
+            In-app alerts stay available. External push, email, or SMS alerts require patient consent and server configuration.
+            Emergency SOS alerts bypass quiet hours.
+          </p>
+        </div>
+        <label className="flex items-center justify-between gap-4 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
+          <span>
+            <span className="block font-bold">Allow external caregiver alerts</span>
+            <span className="block text-xs text-slate-500">
+              Only the patient account can grant this permission.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            checked={Boolean(activePatient?.caregiver_alerts_enabled)}
+            disabled={!canManageAlertPreferences}
+            onChange={(event) =>
+              updateNotificationPreferences({ caregiver_alerts_enabled: event.target.checked })
+            }
+            className="w-5 h-5 accent-teal-600"
+          />
+        </label>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <label className="block text-sm font-bold">
+            Quiet hours start
+            <input
+              type="time"
+              value={activePatient?.quiet_hours_start || ""}
+              disabled={!canManageAlertPreferences}
+              onChange={(event) =>
+                updateNotificationPreferences({ quiet_hours_start: event.target.value })
+              }
+              className="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+            />
+          </label>
+          <label className="block text-sm font-bold">
+            Quiet hours end
+            <input
+              type="time"
+              value={activePatient?.quiet_hours_end || ""}
+              disabled={!canManageAlertPreferences}
+              onChange={(event) =>
+                updateNotificationPreferences({ quiet_hours_end: event.target.value })
+              }
+              className="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+            />
+          </label>
+        </div>
+        <p className="text-xs text-slate-500">
+          Set both times to suppress external caregiver alerts in the patient’s timezone. In-app alerts remain in the feed.
+        </p>
+      </section>
 
       {/* Data Portability & Audit Log */}
       <div className="hc-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-4">

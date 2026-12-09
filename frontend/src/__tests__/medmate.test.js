@@ -5,8 +5,12 @@ import {
   checkInteractionsAgainstList,
   normalizeDrugName,
 } from "../lib/interactions";
-import { generateScheduleFromFrequency, parsePrescriptionText } from "../lib/ocr/parser";
-import { interpretVoiceCommand } from "../lib/voice";
+import {
+  generateScheduleFromFrequency,
+  parsePrescriptionText,
+  selectBestPrescriptionOcrResult,
+} from "../lib/ocr/parser";
+import { buildDoseReminderText, interpretVoiceCommand } from "../lib/voice";
 
 describe("OCR Prescription Parser", () => {
   it("parses Indian prescription format with 1-0-1 and food rules", () => {
@@ -73,6 +77,21 @@ describe("OCR Prescription Parser", () => {
     expect(parsePrescriptionText(raw)).toHaveLength(0);
   });
 
+  it("prefers an OCR pass with a matching medicine name over higher-confidence noise", () => {
+    const result = selectBestPrescriptionOcrResult([
+      {
+        candidates: [
+          { text: "Dr Rao Clinic Date Patient Signature", confidence: 96 },
+          { text: "Tab. Metformin 500mg 1-0-1 after food", confidence: 42 },
+        ],
+      },
+    ]);
+
+    expect(result.parsed).toHaveLength(1);
+    expect(result.parsed[0].name).toBe("Metformin");
+    expect(result.parsed[0].lexicon_match_quality).toBe("exact");
+  });
+
   it("maps frequency labels to expected time slots", () => {
     expect(generateScheduleFromFrequency("0-0-1").times).toHaveLength(1);
     expect(generateScheduleFromFrequency("1-1-1").times).toHaveLength(3);
@@ -115,5 +134,11 @@ describe("Voice Command Interpreter", () => {
     expect(interpretVoiceCommand("Please snooze 10 minutes").action).toBe("snooze");
     expect(interpretVoiceCommand("Skip this dose").action).toBe("skip");
     expect(interpretVoiceCommand("Emergency help I feel dizzy").action).toBe("sos");
+  });
+
+  it("speaks dose reminders in the selected language without changing medicine details", () => {
+    const dose = { medicine_name: "Metformin", dosage: "500 mg", time_of_day: "08:30" };
+    expect(buildDoseReminderText(dose, "hi")).toContain("Metformin, मात्रा 500 mg, समय 08:30");
+    expect(buildDoseReminderText(null, "ta")).toContain("மருந்துகளையும்");
   });
 });

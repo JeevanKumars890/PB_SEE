@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Mic, MicOff, Volume2 } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
-import { speakReminder, startVoiceCommandListener } from "../lib/voice";
+import { buildDoseReminderText, speakReminder, startVoiceCommandListener } from "../lib/voice";
 
 export default function VoiceWidget({ nextDose, onCommandAction }) {
   const { language, voiceEnabled, showToast } = useApp();
@@ -9,11 +9,7 @@ export default function VoiceWidget({ nextDose, onCommandAction }) {
   const [lastHeard, setLastHeard] = useState("");
 
   const handleReadNext = () => {
-    if (!nextDose) {
-      speakReminder("All of your scheduled medicines for today are completed. Great job!", language);
-      return;
-    }
-    const msg = `Next medicine: ${nextDose.medicine_name}, ${nextDose.dosage}, scheduled at ${nextDose.time_of_day}.`;
+    const msg = buildDoseReminderText(nextDose, language);
     const ok = speakReminder(msg, language);
     if (!ok) showToast("Text-to-speech is unavailable in this browser.", "amber");
   };
