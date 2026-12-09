@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -36,9 +36,81 @@ export default function ScanRxPage() {
   const [rawText, setRawText] = useState("");
   const [parsedRows, setParsedRows] = useState([]);
   const [verifiedChecked, setVerifiedChecked] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
+  const cameraStream = useRef(null);
+  const cameraVideo = useRef(null);
+
+  useEffect(() => {
+    if (!cameraActive || !cameraVideo.current || !cameraStream.current) return;
+    cameraVideo.current.srcObject = cameraStream.current;
+  }, [cameraActive]);
+
+  useEffect(
+    () => () => {
+      cameraStream.current?.getTracks().forEach((track) => track.stop());
+    },
+    []
+  );
+
+  const stopCamera = () => {
+    cameraStream.current?.getTracks().forEach((track) => track.stop());
+    cameraStream.current = null;
+    if (cameraVideo.current) cameraVideo.current.srcObject = null;
+    setCameraActive(false);
+  };
+
+  const startCamera = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showToast("Camera access requires a supported browser and a secure HTTPS connection. Choose an image instead.", "amber");
+      return;
+    }
+
+    try {
+      cameraStream.current = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" } },
+      });
+      setCameraActive(true);
+    } catch (error) {
+      if (error?.name === "NotAllowedError" || error?.name === "PermissionDeniedError") {
+        showToast("Camera permission was denied. Allow camera access in your browser or device settings, or choose an image.", "amber");
+      } else if (error?.name === "NotFoundError" || error?.name === "DevicesNotFoundError") {
+        showToast("No camera was found on this device. Choose an image instead.", "amber");
+      } else {
+        showToast("Could not open the camera. Check your browser permissions or choose an image.", "amber");
+      }
+    }
+  };
+
+  const captureCameraImage = () => {
+    const video = cameraVideo.current;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      showToast("The camera is not ready yet. Please wait a moment and try again.", "amber");
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      showToast("Could not capture the photo. Please try again or choose an image.", "amber");
+      return;
+    }
+    context.drawImage(video, 0, 0);
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        showToast("Could not capture the photo. Please try again or choose an image.", "amber");
+        return;
+      }
+      stopCamera();
+      handleFileChange(new File([blob], "prescription.jpg", { type: "image/jpeg" }));
+    }, "image/jpeg", 0.92);
+  };
 
   const handleFileChange = async (file) => {
     if (!file) return;
+    stopCamera();
     const url = URL.createObjectURL(file);
     setOriginalUrl(url);
     await runPreprocessAndOcr(url, contrast, binarize);
@@ -203,16 +275,52 @@ export default function ScanRxPage() {
             </p>
           </div>
 
-          <label className="btn-elder bg-teal-600 hover:bg-teal-700 text-white cursor-pointer">
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => handleFileChange(e.target.files?.[0])}
-            />
-            Choose Prescription Image
-          </label>
+          <div className="flex flex-wrap justify-center gap-3">
+            <button
+              onClick={startCamera}
+              disabled={cameraActive}
+              className="btn-elder bg-teal-600 hover:bg-teal-700 text-white"
+            >
+              <Camera className="w-5 h-5" />
+              Use Camera
+            </button>
+            <label className="btn-elder border border-teal-600 text-teal-700 dark:text-teal-300 cursor-pointer">
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => handleFileChange(e.target.files?.[0])}
+              />
+              Choose Photo or File
+            </label>
+          </div>
+
+          {cameraActive && (
+            <div className="space-y-3">
+              <video
+                ref={cameraVideo}
+                autoPlay
+                muted
+                playsInline
+                aria-label="Live camera preview"
+                className="w-full max-h-80 rounded-2xl bg-black object-contain"
+              />
+              <div className="flex justify-center gap-3">
+                <button
+                  onClick={captureCameraImage}
+                  className="btn-elder bg-teal-600 hover:bg-teal-700 text-white"
+                >
+                  Capture Photo
+                </button>
+                <button
+                  onClick={stopCamera}
+                  className="btn-elder border border-slate-300 dark:border-slate-700"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
 
           {originalUrl && (
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-left space-y-3">
