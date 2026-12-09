@@ -9,12 +9,17 @@ import {
   Plus,
   ShieldAlert,
   Sliders,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 import { SAMPLE_PRESCRIPTION_TEXTS } from "../data/demoData";
 import { checkInteractionsAgainstList } from "../lib/interactions";
-import { parsePrescriptionText, parseWithOptionalLlmFallback } from "../lib/ocr/parser";
+import {
+  COMMON_DRUGS_LEXICON,
+  parsePrescriptionText,
+  parseWithOptionalLlmFallback,
+} from "../lib/ocr/parser";
 import { preprocessPrescriptionImage } from "../lib/ocr/preprocess";
 import { runPrescriptionOcr } from "../lib/ocr/tesseract";
 
@@ -43,22 +48,47 @@ export default function ScanRxPage() {
     setScanning(true);
     setOcrProgress(5);
     try {
-      const pre = await preprocessPrescriptionImage(srcUrl, {
+      // Pass 1: Upscaled grayscale + contrast stretch + sharpen (or manual Otsu if toggled)
+      const pre1 = await preprocessPrescriptionImage(srcUrl, {
         contrast: contrastVal,
-        threshold: useThreshold ? 135 : 0,
+        threshold: useThreshold ? "auto" : 0,
       });
-      setProcessedUrl(pre);
-      const { text } = await runPrescriptionOcr(pre, setOcrProgress);
-      setRawText(text);
-      const parsed = parsePrescriptionText(text);
-      const enhanced = await parseWithOptionalLlmFallback(text, parsed);
+      setProcessedUrl(pre1);
+      const ocr1 = await runPrescriptionOcr(pre1, setOcrProgress);
+      let bestText = ocr1.text;
+      let bestParsed = parsePrescriptionText(bestText);
+
+      // Smart Pass 2: If few/no medicines found and binarization wasn't tried yet, try Otsu B&W
+      if (!useThreshold && (bestParsed.length === 0 || ocr1.confidence < 60)) {
+        setOcrProgress(20);
+        const pre2 = await preprocessPrescriptionImage(srcUrl, {
+          contrast: Math.max(contrastVal, 1.55),
+          threshold: "auto",
+        });
+        const ocr2 = await runPrescriptionOcr(pre2, setOcrProgress);
+        const parsed2 = parsePrescriptionText(ocr2.text);
+        if (parsed2.length > bestParsed.length || (parsed2.length === bestParsed.length && ocr2.confidence > ocr1.confidence)) {
+          bestText = ocr2.text;
+          bestParsed = parsed2;
+          setProcessedUrl(pre2);
+        }
+      }
+
+      setRawText(bestText);
+      const enhanced = await parseWithOptionalLlmFallback(bestText, bestParsed);
       setParsedRows(enhanced);
       setVerifiedChecked(false);
+
       if (enhanced.length === 0) {
-        showToast("No structured medicine lines detected. Try adjusting contrast or editing raw text.", "amber");
+        showToast(
+          "Could not auto-detect tablet lines cleanly — you can edit the extracted text or add rows manually.",
+          "amber"
+        );
+      } else {
+        showToast(`Detected ${enhanced.length} medicine(s). Please verify names & doses below.`, "teal");
       }
-    } catch (err) {
-      showToast("OCR failed — you can edit text manually or load a sample prescription.", "amber");
+    } catch {
+      showToast("OCR failed — you can type/paste prescription text or load a sample prescription.", "amber");
     } finally {
       setScanning(false);
     }
@@ -77,6 +107,7 @@ export default function ScanRxPage() {
     const parsed = parsePrescriptionText(rawText);
     setParsedRows(parsed);
     setVerifiedChecked(false);
+    showToast(`Parsed ${parsed.length} medicine(s) from text.`, parsed.length ? "teal" : "amber");
   };
 
   const updateRow = (idx, field, val) => {
@@ -128,12 +159,18 @@ export default function ScanRxPage() {
 
   return (
     <div className="space-y-6">
+      <datalist id="medmate-drug-suggestions">
+        {COMMON_DRUGS_LEXICON.map((d) => (
+          <option key={d} value={d} />
+        ))}
+      </datalist>
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl sm:text-3xl font-display font-bold">Prescription OCR Scanner</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Upload a prescription photo &rarr; grayscale/contrast cleanup &rarr; Tesseract.js OCR &rarr;{" "}
-            <strong>mandatory human review</strong> before saving.
+            Upload a prescription photo &rarr; smart upscaling &amp; Otsu cleanup &rarr; multi-pass OCR with tablet name spell-repair &rarr;{" "}
+            <strong>mandatory human review</strong>.
           </p>
         </div>
 
@@ -161,7 +198,9 @@ export default function ScanRxPage() {
           </div>
           <div>
             <h3 className="font-bold text-lg">Upload or Capture Prescription Photo</h3>
-            <p className="text-sm text-slate-500">Supports JPG, PNG, WEBP. Preprocessed locally in your browser.</p>
+            <p className="text-sm text-slate-500">
+              Supports JPG, PNG, WEBP. Automatically upscales small photos and repairs common OCR tablet name typos.
+            </p>
           </div>
 
           <label className="btn-elder bg-teal-600 hover:bg-teal-700 text-white cursor-pointer">
@@ -187,7 +226,7 @@ export default function ScanRxPage() {
                     checked={binarize}
                     onChange={(e) => setBinarize(e.target.checked)}
                   />
-                  Binarize (B&W)
+                  Force Otsu B&amp;W
                 </label>
               </div>
               <input
@@ -203,7 +242,7 @@ export default function ScanRxPage() {
                 onClick={() => runPreprocessAndOcr(originalUrl, contrast, binarize)}
                 className="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
               >
-                Re-run Preprocessing & OCR
+                Re-run Preprocessing &amp; OCR
               </button>
               {processedUrl && (
                 <img
@@ -219,7 +258,7 @@ export default function ScanRxPage() {
             <div className="space-y-2 pt-2">
               <div className="flex items-center justify-center gap-2 text-sm font-bold text-teal-600">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Running Tesseract OCR... {ocrProgress}%
+                Running Multi-Pass OCR... {ocrProgress}%
               </div>
               <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
                 <div
@@ -260,11 +299,11 @@ export default function ScanRxPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-display font-bold">
-              Step 2: Verify & Edit Parsed Medicines ({parsedRows.length})
+              Step 2: Verify &amp; Edit Detected Tablets ({parsedRows.length})
             </h2>
             <p className="text-sm text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              OCR can misread handwriting. Never auto-saved — please verify every drug name and dose.
+              OCR can misread handwriting. Never auto-saved — verify every tablet name and dose below.
             </p>
           </div>
           <button
@@ -277,7 +316,7 @@ export default function ScanRxPage() {
 
         {parsedRows.length === 0 ? (
           <div className="text-center py-8 text-slate-500 text-sm">
-            Upload a prescription or click "Load Indian Rx Sample" above to preview editable medicine rows.
+            Upload a prescription or click &ldquo;Load Indian Rx Sample&rdquo; above to preview editable medicine rows.
           </div>
         ) : (
           <div className="space-y-3">
@@ -291,10 +330,29 @@ export default function ScanRxPage() {
                   key={row.id}
                   className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-3"
                 >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-mono text-slate-500 truncate max-w-xl">
+                      Source line: &ldquo;{row.raw_line || "Manual entry"}&rdquo;
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold ${
+                        row.lexicon_matched
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      {row.lexicon_matched ? "Recognized Tablet Name" : "Review Spelling"}
+                    </span>
+                  </div>
+
                   <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 mb-1">Medicine Name</label>
+                      <label className="block text-xs font-bold text-slate-500 mb-1">
+                        Tablet / Medicine Name
+                      </label>
                       <input
+                        list="medmate-drug-suggestions"
                         value={row.name}
                         onChange={(e) => updateRow(idx, "name", e.target.value)}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
@@ -385,7 +443,7 @@ export default function ScanRxPage() {
               className="btn-elder w-full sm:w-auto bg-teal-600 hover:bg-teal-700 text-white text-base shadow-md"
             >
               <CheckCircle2 className="w-5 h-5" />
-              Confirm & Generate Reminders
+              Confirm &amp; Generate Reminders
             </button>
           </div>
         )}

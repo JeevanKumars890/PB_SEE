@@ -28,6 +28,32 @@ describe("OCR Prescription Parser", () => {
     expect(res[1].duration_days).toBe(14);
   });
 
+  it("repairs OCR typos in tablet names and handles Rx prefix + bare strengths", () => {
+    const raw = `Rx 1. Tab. Metf0rmin 500mg B.D. after food
+    2) Teb. Dolo 650 S.O.S.
+    3. Amlodlpine 5mg O.D.`;
+
+    const res = parsePrescriptionText(raw);
+    expect(res).toHaveLength(3);
+    expect(res[0].name).toBe("Metformin");
+    expect(res[0].frequency_label).toBe("twice daily");
+    expect(res[1].name).toBe("Dolo");
+    expect(res[1].dosage).toBe("650 mg");
+    expect(res[2].name).toBe("Amlodipine");
+    expect(res[2].frequency_label).toBe("once daily");
+  });
+
+  it("merges multi-line instructions onto the preceding tablet", () => {
+    const raw = `1. Tab. Atorvastatin 20mg
+    0-0-1 after food for 30 days`;
+
+    const res = parsePrescriptionText(raw);
+    expect(res).toHaveLength(1);
+    expect(res[0].name).toBe("Atorvastatin");
+    expect(res[0].frequency_label).toBe("0-0-1");
+    expect(res[0].duration_days).toBe(30);
+  });
+
   it("parses US prescription format with twice daily", () => {
     const raw = `Lisinopril 10 mg PO once daily #30
     Ibuprofen 400 mg PO twice daily for 7 days`;
