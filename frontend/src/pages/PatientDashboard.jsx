@@ -9,6 +9,7 @@ import {
   Clock,
   Flame,
   PhoneCall,
+  Plus,
   SkipForward,
   Utensils,
   Volume2,
@@ -160,7 +161,22 @@ export default function PatientDashboard() {
       <section className="space-y-4">
         <h2 className="text-xl font-display font-bold">{t("nav.patient")}</h2>
 
-        <div className="grid md:grid-cols-2 gap-4">
+        {medicines.length === 0 ? (
+          <div className="hc-card bg-white dark:bg-slate-900 border border-dashed border-teal-300 dark:border-teal-800 rounded-3xl p-6 text-center space-y-3">
+            <h3 className="text-lg font-bold">No tablets added yet</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Add your medicines, then enter the dose times you want reminders for.
+            </p>
+            <button
+              onClick={() => navigate("/medicines")}
+              className="btn-elder mx-auto bg-teal-600 hover:bg-teal-700 text-white"
+            >
+              <Plus className="w-5 h-5" />
+              Add Tablets & Set Times
+            </button>
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-4">
           {todaysDoses.map((dose) => {
             const med = medById[dose.medicine] || {};
             const isDone = dose.status === "taken";
@@ -281,7 +297,8 @@ export default function PatientDashboard() {
               </div>
             );
           })}
-        </div>
+          </div>
+        )}
       </section>
     </div>
   );
