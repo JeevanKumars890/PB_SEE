@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,6 +26,14 @@ import {
 } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 
+const kolkataTimeFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true,
+});
+
 export default function Layout({ children }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -47,7 +55,13 @@ export default function Layout({ children }) {
   } = useApp();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [now, setNow] = useState(() => new Date());
   const unreadCount = notifications.filter((n) => n.status !== "read").length;
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   const navItems = [
     { to: "/", label: t("nav.home"), icon: Home },
@@ -95,6 +109,16 @@ export default function Layout({ children }) {
 
           {/* Status pills & quick controls */}
           <div className="flex items-center gap-2">
+            <time
+              dateTime={now.toISOString()}
+              aria-label={`Current time in Kolkata, India: ${kolkataTimeFormatter.format(now)}`}
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-semibold tabular-nums whitespace-nowrap"
+            >
+              <span className="text-slate-500 dark:text-slate-400">Time</span>
+              <span>{kolkataTimeFormatter.format(now)}</span>
+              <span className="hidden xl:inline text-slate-500 dark:text-slate-400">Kolkata</span>
+            </time>
+
             <span
               className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
                 isOnline
